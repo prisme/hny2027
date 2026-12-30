@@ -1,0 +1,171 @@
+/* hny2027 — carte de vœux : papier crème inversé (défaut) + « dark mode blood ». */
+:root {
+  --paper: #f4ede4;
+  --ink: #0a0a0a;
+  --hot: #dc1f3a;
+  --ember: #ff4254;
+  --muted: rgba(10, 10, 10, 0.56);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0a0a0a;
+    --ink: #f4ede4;
+    --hot: #dc1f3a;
+    --ember: #ff4254;
+    --muted: rgba(244, 237, 228, 0.56);
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #15120f; overflow: hidden; }
+body {
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#card {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--paper);
+  container-type: size;
+}
+@media (min-width: 760px) and (min-height: 520px) {
+  body { display: grid; place-items: center; }
+  #card {
+    width: min(calc(100dvh * 9 / 16), 560px);
+    height: min(100dvh, calc(560px * 16 / 9), 996px);
+    border-radius: 6px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  }
+}
+
+canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Les textes capturés par ultra-text restent dans le DOM (accessibles) mais invisibles :
+   c'est le shader qui les imprime. */
+.cap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  clip-path: inset(100%);
+  font-family: "Anton", Impact, "Arial Narrow", "Helvetica Neue", sans-serif;
+  font-weight: 400;
+  font-size: 200px;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: #0a0a0a;
+  pointer-events: none;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+/* Prompt micro-UI : pastille + égaliseur animé + halo */
+.open {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12.5%);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 13px 20px 12px 17px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  font: 600 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 4;
+  animation: halo 2.4s ease-out infinite;
+  transition: opacity 0.32s ease, transform 0.32s ease, color 0.15s, border-color 0.15s;
+}
+@keyframes halo {
+  0% { box-shadow: 0 0 0 0 rgba(220, 31, 58, 0.42); }
+  70% { box-shadow: 0 0 0 14px rgba(220, 31, 58, 0); }
+  100% { box-shadow: 0 0 0 14px rgba(220, 31, 58, 0); }
+}
+.open .bars { display: inline-flex; align-items: center; gap: 2.5px; height: 14px; }
+.open .bars i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  background: var(--hot);
+  transform-origin: 50% 50%;
+  transform: scaleY(0.35);
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+.open .bars i:nth-child(1) { animation-duration: 0.72s; animation-delay: -0.20s; }
+.open .bars i:nth-child(2) { animation-duration: 0.54s; animation-delay: -0.42s; }
+.open .bars i:nth-child(3) { animation-duration: 0.84s; animation-delay: -0.05s; }
+.open .bars i:nth-child(4) { animation-duration: 0.62s; animation-delay: -0.33s; }
+.open .bars i:nth-child(5) { animation-duration: 0.78s; animation-delay: -0.55s; }
+@keyframes eq { from { transform: scaleY(0.22); } to { transform: scaleY(1); } }
+.open:hover, .open:focus-visible { border-color: var(--hot); color: var(--hot); outline: none; }
+.open.gone { opacity: 0; transform: translateX(-50%) scale(0.94); animation: none; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .open { animation: none; }
+  .open .bars i { animation: none; transform: scaleY(0.6); }
+}
+
+/* voile papier en bas : le bouton et le lien restent lisibles sur l'encre */
+#card::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 24%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--paper) 0%, color-mix(in srgb, var(--paper) 55%, transparent) 45%, transparent 100%);
+}
+
+.sig {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 8px 6px;
+  color: var(--ink);
+  opacity: 0.8;
+  text-decoration: none;
+  font: 500 10.5px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.16em;
+  transition: opacity 0.15s, color 0.15s;
+}
+.sig::after { content: ""; display: block; height: 1px; margin-top: 3px; background: currentColor; opacity: 0.35; }
+.sig:hover, .sig:focus-visible { opacity: 1; color: var(--hot); outline: none; }
+
+.banner {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: 92%;
+  padding: 9px 12px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 11px/1.45 ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: pre-wrap;
+  display: none;
+}
+.banner.show { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .open { transition: none; }
+}
