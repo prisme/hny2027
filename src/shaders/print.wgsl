@@ -122,6 +122,10 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let w7 = step(0.945, trans);
   let covText = max(head, max(d6 * w6, d7 * w7));
 
+  // révélation de la typo : balayage haut -> bas (sweepPos < 0 : rien du tout — aperçu avant le play)
+  let sweepPos = pr.extra2.y;
+  let sweep = smoothstep(0.0, 0.16, sweepPos - uvc.y);
+
   // zone calme autour de l'année : réserve des glyphes (R tête, G dernier chiffre) ; pendant le
   // roulis la réserve du chiffre laisse place à un HALO FEUTRÉ autour de la case du compteur
   // (plus de rectangle net : fondu sur ~30 px du masque)
@@ -131,7 +135,11 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let halo = smoothstep(0.0, 30.0, ex);
   let winMix = smoothstep(0.06, 0.10, trans) * (1.0 - smoothstep(0.93, 0.97, trans));
   let resTex = textureLoad(maskRes, mt, 0);
-  let reserve = max(resTex.r, max(resTex.g * (1.0 - winMix), halo * winMix));
+  // en typo AA (négatif), le fond n'est PAS épargné autour des lettres : il passe dessous et
+  // c'est son négatif qui s'affiche dans la lettre. Seule l'ouverture du compteur reste calme.
+  let tyAA = pr.extra2.x > 0.5;
+  let resGlyph = max(resTex.r, resTex.g * (1.0 - winMix));
+  let reserve = select(max(resGlyph, halo * winMix), halo * winMix, tyAA) * sweep;
 
   var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * level + 0.55 * ring + 0.07 * energy);
   covInk = covInk * (1.0 - 0.96 * reserve);
@@ -157,31 +165,34 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   col = lay(col, pr.cink.rgb, ink(covInk, by));
   col = lay(col, pr.chot.rgb, ink(covHot, by));
 
-  // ---- typographie : deux rendus
-  //  * tramé (défaut historique) : mêmes points de trame que le fond, seuil bayer ;
-  //  * sans aliasing (?typo=aa) : masque échantillonné au pixel (bilinéaire, SDF) + couverture
-  //    lissée -> encre pleine aux bords nets, en contraste avec le fond tramé.
-  let tyAA = pr.extra2.x > 0.5;
+  // ---- typographie : deux rendus, tous deux révélés par le balayage (`sweep`)
+  //  * AA (défaut) : glyphes échantillonnés au pixel (SDF bilinéaire + couverture lissée) et
+  //    NÉGATIF de la scène à l'intérieur : le papier devient encre, l'encre devient papier, le
+  //    rouge reste rouge — la typo est une découpe dans l'impression, pas un calque posé dessus.
+  //  * tramé (?typo=dither) : mêmes points de trame que le fond.
   if (tyAA) {
-    // « 202 » sans aliasing (encre pleine, bord lissé) …
     let uvp = pos.xy / res;
     let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r;
-    let tA = smoothstep(0.30, 0.70, headA);
-    // … fantôme rouge AA du « 202 », décalé de 2 px du masque
+    let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r;
+    let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r;
+    let covAA = max(headA, max(d6A * w6, d7A * w7));
+    let tA = smoothstep(0.30, 0.70, covAA) * sweep;
+    // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
     let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
-    let ghA = textureSampleLevel(maskHead, maskSmp, guv, 0.0).r;
-    let gA = smoothstep(0.30, 0.70, ghA);
-    // … et le dernier chiffre reste TRAMÉ comme le fond : à la bascule il devient les points
-    // (mêmes cellules) — la passation compteur garde exactement la même matière.
-    let covDigit = max(d6 * w6, d7 * w7);
-    let covGhostDigit = max(g6 * w6, g7 * w7) * 0.6;
-    col = lay(col, pr.chot.rgb, ink(covGhostDigit, by));
+    let gA = smoothstep(0.30, 0.70, max(
+      textureSampleLevel(maskHead, maskSmp, guv, 0.0).r,
+      max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r * w6, textureSampleLevel(mask7, maskSmp, guv, 0.0).r * w7)
+    )) * sweep * 0.85;
+    // négatif : papier -> encre, encre -> papier, demi-teinte conservée, rouge inchangé
+    var colI = pr.cink.rgb;
+    colI = lay(colI, shade, ink(covInk * 0.5, ig));
+    colI = lay(colI, pr.cpaper.rgb, ink(covInk, by));
+    colI = lay(colI, pr.chot.rgb, ink(covHot, by));
     col = lay(col, pr.chot.rgb, gA);
-    col = lay(col, pr.cink.rgb, ink(covDigit, by));
-    col = lay(col, pr.cink.rgb, tA);
+    col = mix(col, colI, tA);
   } else {
-    col = lay(col, pr.chot.rgb, ink(covGhost, by));
-    col = lay(col, pr.cink.rgb, ink(covText, by));
+    col = lay(col, pr.chot.rgb, ink(covGhost * sweep, by));
+    col = lay(col, pr.cink.rgb, ink(covText * sweep, by));
   }
 
   // ---- particules (pré-multipliées) par-dessus

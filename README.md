@@ -37,12 +37,20 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
-- **Typographie : deux rendus** (`print.wgsl`, `Params.extra2.x`) — par défaut **sans aliasing** :
-  le « 202 » est échantillonné au pixel depuis l'atlas SDF (`textureSampleLevel` bilinéaire +
-  `smoothstep(0.30, 0.70)` → encre pleine, bords lissés, fantôme rouge AA décalé de 2 px du masque),
-  en contraste avec le fond tramé ; le **dernier chiffre reste tramé** (mêmes cellules que les
-  points du compteur → la bascule imprimé ↔ points garde la même matière). `?typo=dither` rend à
-  nouveau les quatre chiffres en trame (mêmes points que le fond).
+- **Typographie intégrée à la scène** (`print.wgsl`, `Params.extra2`) — **masquée avant le play**
+  (aperçu = fond + bouton seulement, ni typo ni silhouette) puis révélée à l'intro par un
+  **balayage haut → bas** (`sweepPos` dans `extra2.y`, animé sur 0,95 s ; `status.sweep`) qui
+  s'applique aussi à la réserve et au fantôme. Rendu par défaut **sans aliasing et en négatif** :
+  - glyphes échantillonnés au pixel depuis l'atlas SDF (`textureSampleLevel` bilinéaire +
+    `smoothstep(0.30, 0.70)`), encre pleine, bords lissés ;
+  - **négatif dans la lettre** : papier ↔ encre (la demi-teinte reste demi-teinte, le rouge reste
+    rouge) — la typo est une découpe dans l'impression, pas un calque posé dessus ;
+  - **plus de réserve autour des lettres en mode AA** : le fond tramé passe dessous et c'est son
+    négatif qui s'affiche dans le glyphe (seule l'ouverture du compteur reste calme pendant le
+    roulis) ;
+  - fantôme rouge AA décalé de 2 px du masque (façon sérigraphie).
+  `?typo=dither` rend à nouveau les quatre chiffres en trame (mêmes points que le fond, réserve
+  des glyphes active) — l'ancien rendu.
 - **Passe d'impression** (`print.wgsl`) : champ d'encre abstrait (fbm à domaine déformé, anneau de
   beat, accents rouges), **tramage ordonné 2 px CSS** (`bayer8` + `ign`), trois encres plates,
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /

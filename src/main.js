@@ -610,6 +610,12 @@ function tick(now) {
     frameData.set([W, H, animT, effDpr, useTilt ? 0.5 + 0.5 * tilt.x : pointer.x, useTilt ? 0.5 + 0.5 * tilt.y : pointer.y, 1, 0], 0)
     device.queue.writeBuffer(frameBuf, 0, frameData)
 
+    // révélation de la typo : rien avant le play (idle), puis balayage haut -> bas à l'intro
+    let sweepPos = -0.25
+    if (state === 'intro') sweepPos = Math.min(1.3, ((animT - stateT) / 0.95) * 1.3)
+    else if (state !== 'idle') sweepPos = 1.3
+    status.sweep = +sweepPos.toFixed(2)
+
     const th = theme()
     paramData.set([
       f[0], f[1], f[2], f[3], f[4], f[5], f[6],
@@ -622,7 +628,7 @@ function tick(now) {
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
     paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
-    paramData.set([TYPO_DITHER ? 0 : 1, 0, 0, 0], 32) // extra2 : typo sans aliasing
+    paramData.set([TYPO_DITHER ? 0 : 1, sweepPos, 0, 0], 32) // extra2 : x = typo AA, y = balayage de révélation
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
