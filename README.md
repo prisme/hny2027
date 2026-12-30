@@ -46,6 +46,8 @@ Chrome/Edge 113+, Safari 26+ (iOS 26), Firefox 141+ — WebGPU requis.
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction** : la position du pointeur déplace le champ d'encre (lissée).
+- **Crédit** : pied de carte `musique · Leafar Legov — Alone · Giegling.net` (lien) au-dessus du
+  lien `theshaders.fr`.
 
 ## Fichiers
 
@@ -65,11 +67,25 @@ src/shaders/dots.wgsl      rendu des particules
 public/dsp.wasm            analyseur Blood (copié d'INKDROP)
 ```
 
-## Musique
+## Musique — Leafar Legov « Alone » (Giegling)
 
-En attendant le morceau définitif : la démo interne (122 bpm) ou **glisser-déposer un fichier
-audio** sur la carte (lecture en boucle). Le morceau choisi pourra être coupé en extrait ~30 s
-comme les presets INKDROP (`tools/make_song_presets.py` là-bas) puis servi comme fichier statique.
+Le morceau de la carte est **Leafar Legov — Alone** (Giegling, 2019 ; source
+https://youtu.be/6PZGDS1fR8M, crédit affiché en pied de carte avec lien vers **Giegling.net**).
+
+Extrait bouclé dans `public/songs/leafar-alone.m4a` (décrit par `public/songs/index.json`) :
+- 60 temps à **120,02 bpm** = 29,995 s, départ sur le kick à **300,073 s** (temps de la grille à
+  300,083 s), section 300–330 s : groove stable (R(grave) 0,80–0,93) et le plus riche en médiums /
+  aigus (level .86, mid .82, treble .66) — c'est là que la carte réagit le mieux ;
+- boucle sans couture : les 0,25 premières secondes sont la suite naturelle du morceau (330 s)
+  fondue dans la tête — aucun fondu vers le silence ; RMS normalisé à −12 dBFS ;
+- AAC 128 kbps stéréo, 469 Ko (afconvert ; ffmpeg est cassé sur cette machine).
+
+Outils : `node tools/scan_track.mjs <wav> --bpm 120.02` (fenêtres glissantes : énergie par bande,
+débit de beats, grid-fit R) et `python3 tools/make_song.py --src <wav stéréo> --target 300.073
+--no-align --bpm 120.02 --beats 60 --out public/songs/leafar-alone.m4a` (calage kick, boucle,
+normalisation, encodage, vérification de la couture). Sources : `tracks-src/` (ignoré par git).
+La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se charge pas, et
+**glisser-déposer un fichier audio** sur la carte permet d'essayer un autre morceau.
 
 ## Hooks de test
 
@@ -82,8 +98,11 @@ comme les presets INKDROP (`tools/make_song_presets.py` là-bas) puis servi comm
 ## Vérifié / pas encore vérifié
 
 - Vérifié (Chrome 159 headless, WebGPU Metal, viewport 390×844 @2x émulé) : build Vite, deux
-  thèmes, typo 2026 et 2027 imprimée depuis l'atlas ultra-text, transition en particules à
-  p=0.30/0.45/0.55, parcours réel tap → audio → intro → trans → hold, tempo verrouillé à 122 bpm,
-  aucune erreur GPU/console, mise en page 9:16 centrée sur desktop.
+  thèmes, typo 2026 et 2027 imprimée depuis l'atlas ultra-text (orientation corrigée : l'atlas
+  se lit en u inversé), transition en particules à p=0.30/0.45/0.55, parcours réel tap → morceau
+  (source « song », 30 s décodées) → intro → trans → hold, tempo verrouillé (122 bpm affiché à
+  ~12 s), crédit visible, aucune erreur GPU/console, mise en page 9:16 centrée sur desktop.
 - Pas encore : test sur iPhone réel (Safari 26), mesure de fps sur appareil (le headless bride
-  rAF à ~15 i/s), morceau définitif, déploiement Cloudflare.
+  rAF à ~15 i/s), déploiement Cloudflare. Note : le morceau est sous copyright (Giegling) —
+  crédit et lien sont dans la carte et ici ; pour une diffusion publique large, c'est à voir
+  avec le label.

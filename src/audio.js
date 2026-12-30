@@ -294,6 +294,39 @@ export function createAudio() {
     applyOutputGain()
   }
 
+  // Morceau de la carte : fetch + decode + boucle sur le bus (même chemin audible que la démo).
+  async function playUrl(url) {
+    if (!audio.ctx) await ensureAudio()
+    const ctx = audio.ctx
+    stopSource()
+    try {
+      const bytes = await (await fetch(url, { cache: 'no-store' })).arrayBuffer()
+      const buffer = await ctx.decodeAudioData(bytes)
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      src.loop = true
+      const g = ctx.createGain()
+      g.gain.value = 0.9
+      src.connect(g).connect(audio.bus)
+      if (ctx.state !== 'running') ctx.resume().catch(() => {})
+      src.start()
+      audio.source = 'song'
+      audio.cleanup = () => {
+        try {
+          src.stop()
+        } catch (err) {
+          console.warn(err)
+        }
+        g.disconnect()
+      }
+      applyOutputGain()
+      return buffer.duration
+    } catch (err) {
+      console.warn('playUrl', err)
+      return 0
+    }
+  }
+
   async function playFile(file) {
     if (!audio.ctx) await ensureAudio()
     const ctx = audio.ctx
@@ -355,6 +388,7 @@ export function createAudio() {
     ensureAudio,
     startDemo,
     playFile,
+    playUrl,
     stop: stopSource,
     frame,
     info,

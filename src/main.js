@@ -89,6 +89,7 @@ let trans = 0
 let transDur = 1.6
 let prevBar = 0
 let frozen = false
+let song = null // morceau de la carte (public/songs/index.json)
 let fpsAcc = 0, fpsN = 0, hudAt = 0
 
 const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
@@ -271,7 +272,7 @@ function setState(next) {
 
 function beginTrans() {
   const tp = audio.tempo()
-  transDur = tp.locked && tp.bpm > 60 ? Math.min(2.4, Math.max(0.9, (120 / tp.bpm) * 2)) : 1.25
+  transDur = tp.locked && tp.bpm > 60 ? Math.min(2.4, Math.max(0.9, (120 / tp.bpm) * 2)) : 1.05
   status.transDur = transDur
   setState('trans')
 }
@@ -307,7 +308,16 @@ async function startSound() {
   if (state !== 'idle') return
   try {
     await audio.ensureAudio()
-    audio.startDemo()
+    // le morceau de la carte d'abord ; la boucle de démo en secours (hors-ligne, 404…)
+    let dur = 0
+    if (song) dur = await audio.playUrl(song.file)
+    if (!dur) {
+      audio.startDemo()
+      status.source = 'demo'
+    } else {
+      status.source = 'song'
+      status.songDur = Math.round(dur * 100) / 100
+    }
   } catch (err) {
     banner('Son indisponible : ' + ((err && err.message) || err))
     return
@@ -537,6 +547,19 @@ async function boot() {
   maskRes = device.createTexture({ label: 'maskRes', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   resBuf = device.createBuffer({ label: 'resU', size: 16, usage: U })
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
+
+  // ---- morceau de la carte (crédit dans le pied de page)
+  try {
+    const list = await (await fetch('./songs/index.json', { cache: 'no-store' })).json()
+    if (Array.isArray(list) && list.length) {
+      song = list[0]
+      status.song = song.title
+      const disc = await fetch('./' + song.file, { cache: 'no-store' })
+      status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
+    }
+  } catch (err) {
+    console.warn('songs manifest', err)
+  }
 
   // ---- ultra-text : DOM -> atlas SDF + instances de glyphes -> masques 2026 / 2027
   status.stage = 'type'

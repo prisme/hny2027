@@ -31,7 +31,8 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (lx >= r.x - pad && lx <= r.z + pad && ly >= r.y - pad && ly <= r.w + pad) {
       let fx = clamp((lx - r.x) / (r.z - r.x), 0.0, 1.0);
       let fy = clamp((ly - r.y) / (r.w - r.y), 0.0, 1.0);
-      let uv = vec2f(mix(t.x, t.z, fx), mix(t.y, t.w, fy));
+      // l'atlas d'ultra-text est rangé à l'envers en u (sinon les glyphes sortent en miroir)
+      let uv = vec2f(mix(t.z, t.x, fx), mix(t.y, t.w, fy));
       let s = textureSampleLevel(atlasTex, atlasSmp, uv, 0.0).r;
       // distance (texels d'atlas) -> pixels du masque
       let atlPerLocal = (t.z - t.x) * mu.atl.x / max(r.z - r.x, 1e-3);
