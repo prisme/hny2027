@@ -33,30 +33,33 @@ fn update(@builtin(global_invocation_id) gid: vec3u) {
   let beat = uu.au.y;
   let aspect = uu.grid.w;
 
-  // poussière du compteur : même roulis que les chiffres imprimés, avec un léger retard par
-  // particule et un fondu (elle existe surtout pendant le mouvement)
-  let lag = 0.03 + 0.05 * seed;
-  let tl = clamp((trans - 0.075 - lag) / 0.84, 0.0, 1.0);
-  let e = tl * tl * (3.0 - 2.0 * tl);
-  let s = e * H;
-  var uv: vec2f;
-  if (kind < 0.5) {
-    uv = p.h26 - vec2f(0.0, s);
-  } else {
-    uv = p.h27 + vec2f(0.0, H - s);
-  }
-  let act = sin(PI * tl);
+  // Deux flux, tourbillon compact autour du centre du chiffre :
+  //   A (points du 6) : tourbillon puis fondu (actif trans 0,075 -> 0,55)
+  //   B (points du 7) : tourbillon qui s'apaise en arrivant, alpha qui monte (0,40 -> 0,93)
+  // Aucune fenêtre, aucun cadre : la matière reste dans l'empreinte du chiffre.
   let c = uu.centre.xy;
   let ar = vec2f(aspect, 1.0);
-  var q = (uv - c) * ar;
   let dir = select(-1.0, 1.0, seed > 0.5);
-  q = rot2(q, act * dir * (0.04 + 0.16 * bass + 0.14 * beat));
+  var uv: vec2f;
+  var act: f32;
+  var al: f32;
+  if (kind < 0.5) {
+    act = sin(PI * clamp((trans - 0.075) / 0.48, 0.0, 1.0));
+    al = 1.0 - smoothstep(0.26, 0.50, trans);
+    uv = p.h26;
+  } else {
+    act = sin(PI * clamp((trans - 0.40) / 0.53, 0.0, 1.0));
+    al = smoothstep(0.42, 0.62, trans);
+    uv = p.h27;
+  }
+  var q = (uv - c) * ar;
+  q = rot2(q, act * dir * (0.07 + 0.11 * bass + 0.09 * beat)); // léger : la forme du chiffre tient
   q += vec2f(
     gnoise(q * 7.0 + vec2f(seed * 13.0, t * 0.30)),
     gnoise(q * 7.0 + vec2f(seed * 7.0 + 31.0, -t * 0.26))
-  ) * act * 0.006 * (0.5 + bass);
+  ) * act * 0.005 * (0.5 + bass);
   uv = c + q / ar;
   p.pos = uv;
-  p.info.w = 0.85 * act; // poussière : fondu pendant le roulis
+  p.info.w = al;
   parts2[i] = p;
 }

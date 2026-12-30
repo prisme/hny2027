@@ -55,31 +55,21 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   beat, accents rouges), **tramage ordonné 2 px CSS** (`bayer8` + `ign`), trois encres plates,
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /
   `#dc1f3a` par défaut, « blood » (papier `#0a0a0a`, encre `#f4ede4`) si `prefers-color-scheme: dark`.
-- **Transition — compteur mécanique** : trois masques de typo dans le même repère —
-  `head` (« 202 », toujours imprimé), `6` et `7` (dernier chiffre, textes `digitWin`/`rollH`). Le
-  « 202 » continue de vivre (tilt, kick, snare) pendant toute la transition. Le dernier chiffre
-  est une case de compteur : **bascule nette** à trans 0,075 (le 6 imprimé cède la place aux
-  points — le semis est pris à cet instant, chiffre revenu au repos : mêmes cellules, zéro
-  décalage, pas de fondu tramé) ; les points roulent (`update.wgsl` sans état : `s = ease(trans)·H`,
-  le 6 monte de `s` et sort, le 7 entre par le bas à `h27 + (H − s)`, léger tourbillon autour du
-  centre du chiffre, `roll` 0,075→0,915, tourbillon nul aux deux bouts) ; puis à trans 0,945 les
-  points posés en 7 rendent la main au 7 imprimé (même position). Ouverture du compteur : plus de
-  rectangle réservé — la réserve du chiffre (`reserve.wgsl` G) laisse place à un **halo feutré**
-  (`smoothstep` sur ~30 px du masque, `winMix` 0,06→0,10 / 0,93→0,97) et la découpe des points à
-  la fenêtre est **feutrée** sur ~2,5 cellules (`dots.wgsl`). Capacité 300 000 particules (2 par
-  cellule : kind 0 = point du 6, kind 1 = point du 7).
-- **Transition — compteur mécanique** : trois masques de typo dans le même repère — `head`
-  (« 202 »), `6`, `7`. **Ce sont les glyphes imprimés (négatifs AA) qui roulent** : à `trans`
-  0,075 → 0,915, le masque du 6 est décalé vers le haut d'une hauteur de chiffre (`rollH` ≈ 0,29 UV
-  = `rollH·MASK_H` px du masque) pendant que celui du 7 entre par le bas (`computeTypoMotion` +
-  `encodeMasks`), et l'**ouverture du compteur** (`Params.extra`, case du chiffre, bords AA 1,5 px)
-  coupe net dans `print.wgsl` — l'ouverture est exactement la boîte du chiffre, donc rien ne
-  dépasse et rien ne se voit : pas de fenêtre, pas de masque, pas de réserve. Les **points**
-  deviennent une **poussière d'encre** : `seed.wgsl` sème 2 particules par cellule (points du 6 et
-  du 7, pris sur les masques au repos — la frame de semis est rendue sans roulis), `update.wgsl`
-  les fait suivre le même roulis avec un retard par particule (`lag` 30–80 ms) et un fondu
-  (`sin(π·t)` × 0,85), léger tourbillon (basse/beat) ; `dots.wgsl` coupe à l'ouverture (fondu
-  2,5 cellules) et sort deux couvertures (encre / accent) que `print.wgsl` compose.
+- **Transition 6 → 7 — dissolution en particules** : les masques `head` (« 202 »), `6`, `7` sont
+  statiques ; le 6 imprimé (négatif AA) cède la place aux points à trans 0,075, le 7 imprimé
+  reprend la main à 0,945 quand les points se sont posés (bascule nette, mêmes cellules — le
+  semis est pris sur les masques au repos, déclenché à trans > 0,07). `seed.wgsl` sème 2
+  particules par cellule (kind 0 = point du 6, kind 1 = point du 7). `update.wgsl` (sans état,
+  fonction de `trans`) anime deux flux dans un **tourbillon compact autour du centre du chiffre**
+  (amplitude modeste 0,07–0,27 rad selon basse/beat, turbulence 0,005) : les points du 6
+  tourbillonnent puis s'effacent (act 0,075→0,55, alpha 1→0 entre 0,26 et 0,50), ceux du 7
+  apparaissent en tourbillonnant et se posent (act 0,40→0,93, alpha 0→1 entre 0,42 et 0,62).
+  `dots.wgsl` : chaque point est un carré d'encre **entouré de son propre halo de papier**
+  (quad 1,15 cellule, encre 0,5 cellule, halo 0,76 cellule), sorti en 3 canaux (r = papier,
+  g = encre, b = accent) et composité en **blending max** ; `print.wgsl` pose papier → encre →
+  rouge. Le chiffre en points reste lisible sur le fond tramé **sans aucune fenêtre ni réserve** —
+  le halo suit chaque point, il n'y a jamais de cadre. (Le clip feutré à la case du chiffre,
+  2,5 cellules, garde juste le nuage dans l'empreinte du chiffre.)
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction / mouvement** : le tilt (gyro/souris) est **atténué sur le champ d'encre**

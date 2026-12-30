@@ -118,30 +118,26 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let sweepPos = pr.extra2.y;
   let sweep = smoothstep(0.0, 0.16, sweepPos - uvc.y);
   let uvp = pos.xy / res;
-  let w = pr.extra; // ouverture du compteur, px du masque
-  let mv = uvp * vec2f(MASKW, MASKH);
-  let ap = smoothstep(w.x, w.x + 1.5, mv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, mv.x))
-    * smoothstep(w.y, w.y + 1.5, mv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, mv.y));
+  // compteur : le 6 imprimé (négatif) cède la place aux points à trans 0,075 ; le 7 imprimé
+  // reprend la main à trans 0,945 quand les points se sont posés (bascule nette, mêmes cellules)
+  let w6 = 1.0 - step(0.075, trans);
+  let w7 = step(0.945, trans);
   let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r * sweep;
-  let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r * ap * sweep;
-  let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r * ap * sweep;
-  // prompt affiché avant le play (à la place de l'année) : balayage d'entrée au chargement,
-  // balayage de sortie au tap (extra2.z)
+  let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r * w6 * sweep;
+  let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r * w7 * sweep;
+  // prompt affiché avant le play (à la place de l'année)
   let pSweep = smoothstep(0.0, 0.16, pr.extra2.z - uvc.y);
   let promptA = textureSampleLevel(maskPrompt, maskSmp, uvp, 0.0).r * pSweep;
   let covAA = max(max(headA, promptA), max(d6A, d7A));
   let tA = smoothstep(0.30, 0.70, covAA);
   // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
   let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
-  let gmv = guv * vec2f(MASKW, MASKH);
-  let apG = smoothstep(w.x, w.x + 1.5, gmv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, gmv.x))
-    * smoothstep(w.y, w.y + 1.5, gmv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, gmv.y));
   let gA = smoothstep(0.30, 0.70, max(
     max(
       textureSampleLevel(maskHead, maskSmp, guv, 0.0).r * sweep,
       textureSampleLevel(maskPrompt, maskSmp, guv, 0.0).r * pSweep
     ),
-    max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r, textureSampleLevel(mask7, maskSmp, guv, 0.0).r) * apG * sweep
+    max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r * w6, textureSampleLevel(mask7, maskSmp, guv, 0.0).r * w7) * sweep
   )) * 0.85;
 
   // ---- champ d'encre abstrait (le fond passe partout : pas de réserve)
@@ -173,14 +169,18 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let pt2 = vec2i(clamp(vec2i(center), vec2i(0), vec2i(i32(res.x) - 1, i32(res.y) - 1)));
   let pc = textureLoad(partTex, pt2, 0);
   let pm = clamp(pr.partMix, 0.0, 1.0);
-  let pInk = clamp(pc.r, 0.0, 1.0) * pm;
-  let pRed = clamp(pc.g, 0.0, 1.0) * pm;
+  // r = halo de papier propre au point, g = encre, b = accent rouge (chaque point porte sa
+  // propre marge de papier : le chiffre en points reste lisible sans aucune fenêtre réservée)
+  let pPaper = clamp(pc.r, 0.0, 1.0) * pm;
+  let pInk = clamp(pc.g, 0.0, 1.0) * pm;
+  let pRed = clamp(pc.b, 0.0, 1.0) * pm;
+  col = mix(col, pr.cpaper.rgb, pPaper);
   col = mix(col, pr.cink.rgb, pInk);
   col = mix(col, pr.chot.rgb, pRed);
 
   if (pr.pad1 > 2.5) {
-    // debug : couche des particules seule (R = encre, G = accent)
-    return vec4f(0.15 + 0.85 * pc.r, 0.15 + 0.85 * pc.g, 0.15, 1.0);
+    // debug : couche des particules seule (R = papier, G = encre, B = accent)
+    return vec4f(pc.r, 0.15 + 0.85 * pc.g, 0.15 + 0.85 * pc.b, 1.0);
   }
   if (pr.pad1 > 1.5) {
     return vec4f(pr.cink.rgb, 1.0); // debug couleurs : cink
@@ -188,7 +188,7 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if (pr.pad1 > 0.5) {
     // debug : R = couverture typo (trame, pour mémoire), G = réserve héritée, B = fantôme AA
     let mtD = clamp(vec2i(floor(uvc * vec2f(MASKW, MASKH))), vec2i(0), vec2i(1023, 1705));
-    let covT = max(textureLoad(maskHead, mtD, 0).r, max(textureLoad(mask6, mtD, 0).r, textureLoad(mask7, mtD, 0).r) * ap);
+    let covT = max(textureLoad(maskHead, mtD, 0).r, max(textureLoad(mask6, mtD, 0).r * w6, textureLoad(mask7, mtD, 0).r * w7));
     let resT = textureLoad(maskRes, mtD, 0);
     return vec4f(covT, resT.g, gA, 1.0);
   }

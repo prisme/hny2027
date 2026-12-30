@@ -612,16 +612,10 @@ function tick(now) {
       seedNeeded = true
       transSeeded = true
     }
-    const seeding = seedNeeded
-    const rollT = Math.min(1, Math.max(0, (trans - 0.075) / 0.84))
-    const rollE = rollT * rollT * (3 - 2 * rollT)
-    const rollPx = rollH * MASK_H
     const mot6 = blankMotion()
     mot6.set(motion.subarray(12, 16), 0)
-    if (!seeding) mot6[1] += -rollE * rollPx
     const mot7 = blankMotion()
     mot7.set(motion.subarray(12, 16), 0)
-    if (!seeding) mot7[1] += (1 - rollE) * rollPx
     const motPrompt = blankMotion()
 
     // ---- uniformes
@@ -645,7 +639,7 @@ function tick(now) {
       f[0], f[1], f[2], f[3], f[4], f[5], f[6],
       tp.tempo, tp.phase, tp.bar,
       trans, 1.0, 0.0, W / H,
-      trans > 0.07 && trans < 0.999 ? 1.0 : 0.0, // poussière du compteur pendant le roulis
+      trans > 0.07 && trans < 0.945 ? 1.0 : 0.0, // points du compteur entre les deux bascules nettes
       DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : DEBUG_MASK === 'parts' ? 3 : 0,
     ], 0)
     paramData.set([...toF(th.hot), 0], 16)
@@ -657,7 +651,7 @@ function tick(now) {
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
     const groups = Math.ceil(count / 64)
-    const showing = trans > 0.07 && trans < 0.999
+    const showing = trans > 0.07 && trans < 0.945
 
     if (showing) {
       updateData.set([cols, rows, cellPx, W / H], 0)
@@ -787,9 +781,11 @@ async function boot() {
       targets: [
         {
           format: 'rgba8unorm',
+          // max : les quads des points se chevauchent — chaque canal (papier, encre, accent) prend
+          // le maximum, un halo ne peut pas effacer l'encre d'un autre point
           blend: {
-            color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            color: { srcFactor: 'one', dstFactor: 'one', operation: 'max' },
+            alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'max' },
           },
         },
       ],
