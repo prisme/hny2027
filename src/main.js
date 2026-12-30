@@ -15,7 +15,7 @@ import { createAudio } from './audio.js'
 
 const MASK_W = 1024
 const MASK_H = 1706
-const MAX_PARTS = 160000
+const MAX_PARTS = 300000
 const PARTICLE_BYTES = 48 // 4 x vec2 + vec4 = 48 octets
 const TITLE_Y = 0.40 // centre vertical de l'année dans la carte (UV, y vers le bas)
 const TITLE_W = 0.88 // largeur de l'année (fraction de la largeur de la carte)
@@ -77,7 +77,7 @@ let format = 'bgra8unorm'
 
 let printPipeline, maskPipeline, seedPipeline, updatePipeline, dotsPipeline, reservePipeline
 let frameBuf, paramBuf, seedBuf, updateBuf, dotsBuf, partBuf
-let mask26, mask27, maskRes, partTex = null, resBuf = null
+let maskHead, mask6, mask7, maskRes, partTex = null, resBuf = null
 let printBG = null, seedBG = null, updateBG = null, dotsBG = null
 
 let W = 0, H = 0, effDpr = 1, cellPx = 2, cols = 0, rows = 0
@@ -91,14 +91,19 @@ let transDur = 1.6
 let prevBar = 0
 let frozen = false
 let song = null // morceau de la carte (public/songs/index.json)
+// compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
+let digitWin = new Float32Array([0, 0, 0, 0])
+let digitWinUV = new Float32Array([0, 0, 1, 1])
+let rollH = 0.2
+const digitCentre = new Float32Array([0.5, 0.4, 0, 0])
 let fpsAcc = 0, fpsN = 0, hudAt = 0
 
 const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
 const frameData = new Float32Array(8)
 const paramData = new Float32Array(32)
 const seedData = new Float32Array(12)
-const updateData = new Float32Array(12)
-const dotsData = new Float32Array(12)
+const updateData = new Float32Array(16)
+const dotsData = new Float32Array(16)
 
 /* ---------------------------------------------------------------- GL utils */
 async function shaderModule(label, code) {
@@ -127,16 +132,30 @@ function buildMaskInputs(text) {
   return { data, n, minx, miny, maxx, maxy, atlas }
 }
 
+// Sous-ensemble de glyphes d'une capture (ex. « 202 » = glyphes 0..2 ; « 6 » = glyphe 3),
+// avec décalage local optionnel pour aligner le « 7 » de t27 sur le repère de t26.
+function subsetInputs(inp, indices, shift = [0, 0]) {
+  const n = indices.length
+  const data = new Float32Array(n * 8)
+  indices.forEach((gi, k) => {
+    const d = inp.data.subarray(gi * 8, gi * 8 + 8)
+    data.set([d[0] + shift[0], d[1] + shift[1], d[2] + shift[0], d[3] + shift[1]], k * 8)
+    data.set(d.subarray(4), k * 8 + 4)
+  })
+  return { data, n, atlas: inp.atlas }
+}
+
 const clampSampler = () => device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })
 
-// Un état de masque par texte : buffer d'uniforme 128 o (bbox, dst, atl, motion[4]) + bind group.
+// Un état de masque par calque de typographie (tête « 202 », « 6 », « 7 ») : buffer d'uniforme
+// 128 o (bbox, dst, atl, motion[4]) + bind group. Tous partagent le repère de la capture t26.
 const maskTexts = []
 
-function setupMask(target, inp) {
+function setupMask(key, target, inp, frame) {
   const data = new Float32Array(32)
-  data.set([inp.minx, inp.miny, inp.maxx, inp.maxy], 0)
-  data.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(inp.maxx - inp.minx, 1e-3), 0], 4)
-  data.set([inp.atlas.width, inp.atlas.height, inp.atlas.pxRange, inp.n], 8)
+  data.set([frame.minx, frame.miny, frame.maxx, frame.maxy], 0)
+  data.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(frame.maxx - frame.minx, 1e-3), 0], 4)
+  data.set([frame.atlas.width, frame.atlas.height, frame.atlas.pxRange, inp.n], 8)
   for (let i = 0; i < 4; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
   const ubuf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(ubuf, 0, data)
@@ -151,13 +170,14 @@ function setupMask(target, inp) {
       { binding: 3, resource: { buffer: gbuf } },
     ],
   })
-  maskTexts.push({ inp, target, ubuf, bg, data })
+  maskTexts.push({ key, target, ubuf, bg, data })
 }
 
-// Relancé à chaque frame : ré-échantillonne les glyphes transformés (motion : 4 x vec4 = 16 floats).
-function encodeMasks(enc, motion) {
+// Relancé à chaque frame : ré-échantillonne les glyphes transformés.
+// motions = { head: Float32Array(16), d6: Float32Array(16), d7: Float32Array(16) }.
+function encodeMasks(enc, motions) {
   for (const t of maskTexts) {
-    t.data.set(motion, 12)
+    t.data.set(motions[t.key], 12)
     device.queue.writeBuffer(t.ubuf, 0, t.data)
   }
   for (const t of maskTexts) {
@@ -176,8 +196,9 @@ function renderReserve() {
     layout: reservePipeline.getBindGroupLayout(0),
     entries: [
       { binding: 0, resource: { buffer: resBuf } },
-      { binding: 1, resource: mask26.createView() },
-      { binding: 2, resource: mask27.createView() },
+      { binding: 1, resource: maskHead.createView() },
+      { binding: 2, resource: mask6.createView() },
+      { binding: 3, resource: mask7.createView() },
     ],
   })
   const enc = device.createCommandEncoder()
@@ -206,8 +227,8 @@ function syncSize() {
   cellPx = Math.max(Math.floor(2 * effDpr), 1) // cellule d'impression = 2 px CSS
   cols = Math.floor(W / cellPx)
   rows = Math.floor(H / cellPx)
-  if (cols * rows > MAX_PARTS) {
-    const s = Math.sqrt(MAX_PARTS / (cols * rows))
+  if (cols * rows * 2 > MAX_PARTS) {
+    const s = Math.sqrt(MAX_PARTS / 2 / (cols * rows))
     cols = Math.max(1, Math.floor(cols * s))
     rows = Math.max(1, Math.floor(rows * s))
   }
@@ -236,6 +257,7 @@ function updateDotsUniform() {
   dotsData.set([cols, rows, 0, 0], 0)
   dotsData.set([...toF(th.ink), 0], 4)
   dotsData.set([...toF(th.hot), 0], 8)
+  dotsData.set(digitWinUV, 12)
   device.queue.writeBuffer(dotsBuf, 0, dotsData)
 }
 
@@ -245,18 +267,19 @@ function rebuildBindGroups() {
     entries: [
       { binding: 0, resource: { buffer: frameBuf } },
       { binding: 1, resource: { buffer: paramBuf } },
-      { binding: 2, resource: mask26.createView() },
-      { binding: 3, resource: mask27.createView() },
-      { binding: 4, resource: partTex.createView() },
-      { binding: 5, resource: maskRes.createView() },
+      { binding: 2, resource: maskHead.createView() },
+      { binding: 3, resource: mask6.createView() },
+      { binding: 4, resource: mask7.createView() },
+      { binding: 5, resource: partTex.createView() },
+      { binding: 6, resource: maskRes.createView() },
     ],
   })
   seedBG = device.createBindGroup({
     layout: seedPipeline.getBindGroupLayout(0),
     entries: [
       { binding: 0, resource: { buffer: seedBuf } },
-      { binding: 1, resource: mask26.createView() },
-      { binding: 2, resource: mask27.createView() },
+      { binding: 1, resource: mask6.createView() },
+      { binding: 2, resource: mask7.createView() },
       { binding: 3, resource: { buffer: partBuf } },
     ],
   })
@@ -375,18 +398,18 @@ function beatDelayed(delay) {
 //   rot = tilt 0.010 rad + boil 0.0013 rad ; échelle = 1 + 0.028·basse + 0.012·beat
 // Le tout est annulé pendant la transition (amp) pour une passation typo -> particules exacte.
 function computeTypoMotion() {
-  const amp = Math.min(1, (1 - smooth01(0, 0.14, trans)) + smooth01(0.86, 1.0, trans))
+  // le « 202 » est toujours imprimé : il bouge en continu (amp = 1).
+  // Le dernier chiffre est le seul à passer la main aux particules : son mouvement est annulé
+  // pendant la transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1).
+  const ampDigit = Math.min(1, (1 - smooth01(0, 0.14, trans)) + smooth01(0.86, 1.0, trans))
   const out = new Float32Array(16)
-  const tx = tilt.x * 9 * amp
-  const ty = tilt.y * 6 * amp
-  const rot = tilt.x * 0.010 * amp
-  const sc = 1 + 0.028 * bassEnv * amp
   for (let i = 0; i < 4; i++) {
+    const amp = i < 3 ? 1 : ampDigit
     const b = beatDelayed(i * 0.035)
-    out[i * 4 + 0] = tx + 1.1 * Math.sin(animT * 0.55 + i * 2.1) * amp
-    out[i * 4 + 1] = ty - b * 7 * amp
-    out[i * 4 + 2] = rot + 0.0013 * Math.sin(animT * 0.75 + i * 1.37) * amp
-    out[i * 4 + 3] = sc * (1 + 0.012 * b * amp)
+    out[i * 4 + 0] = tilt.x * 9 * amp + 1.1 * Math.sin(animT * 0.55 + i * 2.1) * amp
+    out[i * 4 + 1] = tilt.y * 6 * amp - b * 7 * amp
+    out[i * 4 + 2] = tilt.x * 0.010 * amp + 0.0013 * Math.sin(animT * 0.75 + i * 1.37) * amp
+    out[i * 4 + 3] = (1 + 0.028 * bassEnv * amp) * (1 + 0.012 * b * amp)
   }
   return out
 }
@@ -468,6 +491,12 @@ function tick(now) {
     beatTime[beatHead] = animT
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
+    const motHead = new Float32Array(16)
+    motHead.set(motion.subarray(0, 12), 0)
+    motHead.set([0, 0, 0, 1], 12)
+    const motDigit = new Float32Array(16)
+    motDigit.set(motion.subarray(12, 16), 0)
+    motDigit.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
 
     // ---- uniformes
     const useTilt = gyroOn || !!TILT_DEBUG
@@ -480,29 +509,30 @@ function tick(now) {
       tp.tempo, tp.phase, tp.bar,
       trans, 1.0, 0.0, W / H,
       state === 'trans' || (trans > 0.0005 && trans < 0.9995) ? 1.0 : 0.0,
-      0.0,
+      DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : DEBUG_MASK === 'parts' ? 3 : 0,
     ], 0)
     paramData.set([...toF(th.hot), 0], 16)
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
-    paramData.set([DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : 0, 0, 0, 0], 28)
+    paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
-    const count = cols * rows
+    const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
     const groups = Math.ceil(count / 64)
     const showing = trans > 0.0005 && trans < 0.9995
 
     if (showing) {
       updateData.set([cols, rows, cellPx, W / H], 0)
-      updateData.set([trans, animT, dt, 0], 4)
+      updateData.set([trans, animT, dt, rollH], 4)
       updateData.set([f[1], f[4], f[0], 0], 8)
+      updateData.set(digitCentre, 12)
       device.queue.writeBuffer(updateBuf, 0, updateData)
     }
 
     const enc = device.createCommandEncoder()
 
     // masques ré-échantillonnés à chaque frame (mouvement de la typo)
-    encodeMasks(enc, motion)
+    encodeMasks(enc, { head: motHead, d6: motDigit, d7: motDigit })
 
     if (seedNeeded) {
       seedNeeded = false
@@ -642,13 +672,14 @@ async function boot() {
   frameBuf = device.createBuffer({ label: 'frame', size: 32, usage: U })
   paramBuf = device.createBuffer({ label: 'params', size: 128, usage: U })
   seedBuf = device.createBuffer({ label: 'seedU', size: 48, usage: U })
-  updateBuf = device.createBuffer({ label: 'updateU', size: 48, usage: U })
-  dotsBuf = device.createBuffer({ label: 'dotsU', size: 48, usage: U })
+  updateBuf = device.createBuffer({ label: 'updateU', size: 64, usage: U })
+  dotsBuf = device.createBuffer({ label: 'dotsU', size: 64, usage: U })
   partBuf = device.createBuffer({ label: 'particles', size: MAX_PARTS * PARTICLE_BYTES, usage: GPUBufferUsage.STORAGE })
 
   const maskUsage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
-  mask26 = device.createTexture({ label: 'mask26', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
-  mask27 = device.createTexture({ label: 'mask27', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
+  maskHead = device.createTexture({ label: 'maskHead', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
+  mask6 = device.createTexture({ label: 'mask6', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
+  mask7 = device.createTexture({ label: 'mask7', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   maskRes = device.createTexture({ label: 'maskRes', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   resBuf = device.createBuffer({ label: 'resU', size: 16, usage: U })
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
@@ -682,8 +713,28 @@ async function boot() {
     rects: Array.from(t26.glyphs.rects).slice(0, 8).map((v) => Math.round(v * 100) / 100),
     atlas: [t26.atlas.width, t26.atlas.height, t26.atlas.pxRange],
   }
-  setupMask(mask26, buildMaskInputs(t26))
-  setupMask(mask27, buildMaskInputs(t27))
+  const inp26 = buildMaskInputs(t26)
+  const inp27 = buildMaskInputs(t27)
+  // fenêtre du dernier chiffre (glyphe 3 de « 2026 »), en px du masque
+  const g3 = inp26.data.subarray(3 * 8, 3 * 8 + 4)
+  const bcx26 = 0.5 * (inp26.minx + inp26.maxx)
+  const bcy26 = 0.5 * (inp26.miny + inp26.maxy)
+  const sc26 = (TITLE_W * MASK_W) / Math.max(inp26.maxx - inp26.minx, 1e-3)
+  const toMask = (x, y) => [MASK_W * 0.5 + (x - bcx26) * sc26, MASK_H * TITLE_Y + (y - bcy26) * sc26]
+  const pa = toMask(g3[0], g3[1])
+  const pb = toMask(g3[2], g3[3])
+  const wx0 = Math.min(pa[0], pb[0]) - 2, wx1 = Math.max(pa[0], pb[0]) + 2
+  const wy0 = Math.min(pa[1], pb[1]) - 2, wy1 = Math.max(pa[1], pb[1]) + 2
+  digitWin = new Float32Array([wx0, wy0, wx1, wy1])
+  digitWinUV = new Float32Array([wx0 / MASK_W, wy0 / MASK_H, wx1 / MASK_W, wy1 / MASK_H])
+  rollH = (wy1 - wy0 + 26) / MASK_H // le chiffre sort complètement de la fenêtre
+  digitCentre.set([(wx0 + wx1) * 0.5 / MASK_W, (wy0 + wy1) * 0.5 / MASK_H, 0, 0])
+  status.digit = { win: Array.from(digitWin).map((v) => Math.round(v)), rollH: +rollH.toFixed(3), centre: [+digitCentre[0].toFixed(3), +digitCentre[1].toFixed(3)] }
+
+  const shift27 = [bcx26 - 0.5 * (inp27.minx + inp27.maxx), bcy26 - 0.5 * (inp27.miny + inp27.maxy)]
+  setupMask('head', maskHead, subsetInputs(inp26, [0, 1, 2]), inp26)
+  setupMask('d6', mask6, subsetInputs(inp26, [3]), inp26)
+  setupMask('d7', mask7, subsetInputs(inp27, [3], shift27), inp26)
   renderReserve()
 
   status.stage = 'ready'

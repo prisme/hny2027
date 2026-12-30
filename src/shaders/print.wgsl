@@ -34,10 +34,11 @@ struct Params {
 
 @group(0) @binding(0) var<uniform> fr: Frame;
 @group(0) @binding(1) var<uniform> pr: Params;
-@group(0) @binding(2) var mask26: texture_2d<f32>;
-@group(0) @binding(3) var mask27: texture_2d<f32>;
-@group(0) @binding(4) var partTex: texture_2d<f32>;
-@group(0) @binding(5) var maskRes: texture_2d<f32>;
+@group(0) @binding(2) var maskHead: texture_2d<f32>; // « 202 » (toujours imprimé)
+@group(0) @binding(3) var mask6: texture_2d<f32>;    // dernier chiffre : 6
+@group(0) @binding(4) var mask7: texture_2d<f32>;    // dernier chiffre : 7
+@group(0) @binding(5) var partTex: texture_2d<f32>;
+@group(0) @binding(6) var maskRes: texture_2d<f32>;
 
 const MASKW: f32 = 1024.0;
 const MASKH: f32 = 1706.0;
@@ -108,15 +109,24 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // ---- typographie : masques 2026 / 2027
   let mt = clamp(vec2i(floor(uvc * vec2f(MASKW, MASKH))), vec2i(0), vec2i(1023, 1705));
-  let m26 = textureLoad(mask26, mt, 0).r;
-  let m27 = textureLoad(mask27, mt, 0).r;
-  let w26 = 1.0 - smoothstep(0.0, 0.16, trans);
-  let w27 = smoothstep(0.84, 1.0, trans);
-  let covText = m26 * w26 + m27 * w27;
+  let head = textureLoad(maskHead, mt, 0).r;
+  let d6 = textureLoad(mask6, mt, 0).r;
+  let d7 = textureLoad(mask7, mt, 0).r;
+  // compteur mécanique : le « 202 » reste imprimé ; le 6 s'efface quand ses points décollent,
+  // le 7 se réimprime quand ils se posent (les points roulent dans la fenêtre du chiffre)
+  let w6 = 1.0 - smoothstep(0.0, 0.12, trans);
+  let w7 = smoothstep(0.88, 1.0, trans);
+  let covText = max(head, max(d6 * w6, d7 * w7));
 
-  // zone calme autour de l'année : masque de réserve dilaté (pré-calculé), le fond s'efface
-  // complètement derrière les lettres pour que l'encre de la typo reste lisible
-  let reserve = textureLoad(maskRes, mt, 0).r;
+  // zone calme autour de l'année : réserve dilatée + fenêtre du chiffre (case du compteur,
+  // marge 8 px) entièrement réservée : c'est l'ouverture du compteur
+  let muv = uvc * vec2f(MASKW, MASKH);
+  let w = pr.extra;
+  let winR = step(w.x - 8.0, muv.x) * step(w.y - 8.0, muv.y)
+    * step(muv.x, w.z + 8.0) * step(muv.y, w.w + 8.0);
+  // l'ouverture du compteur ne s'ouvre que pendant le roulis (au repos : réserve des glyphes seule)
+  let winMix = smoothstep(0.0, 0.12, trans) * (1.0 - smoothstep(0.88, 1.0, trans));
+  let reserve = max(textureLoad(maskRes, mt, 0).r, winR * winMix);
 
   var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * level + 0.55 * ring + 0.07 * energy);
   covInk = covInk * (1.0 - 0.96 * reserve);
@@ -130,9 +140,10 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // fantôme rouge de la typo, décalé de deux pas (façon sérigraphie)
   let mts = clamp(mt + vec2i(2, 2), vec2i(0), vec2i(1023, 1705));
-  let g26 = textureLoad(mask26, mts, 0).r;
-  let g27 = textureLoad(mask27, mts, 0).r;
-  let covGhost = (g26 * w26 + g27 * w27) * 0.6;
+  let gh = textureLoad(maskHead, mts, 0).r;
+  let g6 = textureLoad(mask6, mts, 0).r;
+  let g7 = textureLoad(mask7, mts, 0).r;
+  let covGhost = max(gh, max(g6 * w6, g7 * w7)) * 0.6;
 
   // ---- impression : encres plates + tramage ordonné
   let shade = mix(pr.cpaper.rgb, pr.cink.rgb, 0.42);
@@ -149,10 +160,14 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let pm = clamp(pr.partMix, 0.0, 1.0);
   col = col * (1.0 - pc.a * pm) + pc.rgb * pm;
 
-  if (pr.extra.x > 1.5) {
+  if (pr.pad1 > 2.5) {
+    // debug : couche des particules seule (alpha en gris, encre en couleur)
+    return vec4f(pc.rgb + vec3f(pc.a * 0.55) * (1.0 - clamp(pc.rgb, vec3f(0.0), vec3f(1.0))), 1.0);
+  }
+  if (pr.pad1 > 1.5) {
     return vec4f(pr.cink.rgb, 1.0); // debug couleurs : cink
   }
-  if (pr.extra.x > 0.5) {
+  if (pr.pad1 > 0.5) {
     return vec4f(covText, reserve, covGhost, 1.0); // debug : R = texte, G = réserve, B = fantôme
   }
   // ---- papier : vignette douce + grain

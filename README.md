@@ -2,8 +2,9 @@
 
 Carte de vœux WebGPU, mobile d'abord : « 2026 » puis « 2027 » en très gros caractères imprimés
 (tramage + encres plates) par-dessus un shader d'encre abstrait réactif au son. Un tap lance le
-son ; au temps suivant, les points d'encre de l'année se détachent, tourbillonnent et se reposent
-en « 2027 ».
+son ; au temps suivant, le « 202 » reste imprimé et seul le dernier chiffre bascule, comme un
+compteur mécanique : les points d'encre du 6 roulent vers le haut et sortent par la fenêtre du
+chiffre pendant que ceux du 7 entrent par le bas et se posent.
 
 | clair (papier crème) | sombre (« blood ») | transition | 2027 |
 | :---: | :---: | :---: | :---: |
@@ -34,20 +35,26 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   (122 bpm, Am–Am–F–G) + dépôt d'un fichier audio pour écouter un autre morceau.
 - **ultra-text** (`ultra-text/vanilla`, v1.7.0, sans Three.js) : les deux années sont du vrai texte
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
-  glyphes en deux textures de couverture 1024×1706, `reserve.wgsl` en dérive le masque de réserve
-  dilaté (la typo reste sur papier net).
+  glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
+  `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
 - **Passe d'impression** (`print.wgsl`) : champ d'encre abstrait (fbm à domaine déformé, anneau de
   beat, accents rouges), **tramage ordonné 2 px CSS** (`bayer8` + `ign`), trois encres plates,
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /
   `#dc1f3a` par défaut, « blood » (papier `#0a0a0a`, encre `#f4ede4`) si `prefers-color-scheme: dark`.
-- **Transition en particules** : les particules **sont** les points d'encre imprimés (`seed.wgsl` :
-  une particule par cellule dont le masque dépasse le seuil de tramage, positions de repos 2026 et
-  2027, même règle que l'impression → passation exacte). `update.wgsl` est **sans état** :
-  `pos = f(trans)` — vague (stagger par seed), tourbillon autour du centre, contraction, turbulence ;
-  les points présents seulement en 2026 s'échappent et s'effacent, ceux de 2027 naissent sur un
-  anneau. `dots.wgsl` les dessine en carrés d'une cellule (encre ou accent rouge, alpha prémultiplié).
-  Machine d'état : `idle → intro` (tap, 2026 tient ~1,7 s) `→ trans` (départ sur un temps fort, ou
-  frontière de mesure si le tempo est verrouillé ; durée 2 temps) `→ hold` (2027).
+- **Transition — compteur mécanique** : trois masques de typo dans le même repère —
+  `head` (« 202 », toujours imprimé), `6` et `7` (dernier chiffre). Le « 202 » continue de vivre
+  (tilt, respiration, rebond) pendant toute la transition. Le dernier chiffre est une case de
+  compteur : fenêtre `digitWin` (px du masque) passée dans `Params.extra`, remplie par la réserve
+  pendant le roulis (`winMix`), et **les points d'encre la traversent** : `seed.wgsl` sème deux
+  particules par cellule d'impression (une par point du 6, kind 0 « sort », une par point du 7,
+  kind 1 « entre »), avec la même règle de tramage que l'impression. `update.wgsl` est sans état :
+  `s = ease(trans)·H` (H = `rollH` ≈ 0,29 UV, une hauteur de chiffre) ; le 6 monte
+  (`h26 − s`) et sort par le haut, le 7 entre par le bas (`h27 + (H − s)`) et se pose, avec un
+  léger tourbillon d'encre autour du centre du chiffre (basse/beat) et un peu de turbulence.
+  `dots.wgsl` dessine chaque point en carré d'une cellule et **découpe à la fenêtre** : c'est
+  l'ouverture du compteur. Le 6 imprimé s'efface quand ses points décollent (trans 0→0,12), le 7
+  se réimprime quand ils se sont posés (0,88→1) → passation exacte. Le semis est relancé au début
+  de la transition ; la capacité est passée à 300 000 particules (2 par cellule).
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission
@@ -110,7 +117,8 @@ La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se cha
 
 - `?sim=1` : features audio synthétiques (batterie à 120 bpm) pour les captures sans son.
 - `?debugState=hold` : fige l'état final (2027). `?debugState=trans&p=0.45` : fige la transition.
-- `?debug=mask` (R = texte, G = réserve, B = fantôme) ou `?debug=colors` : sortie shader brute.
+- `?debug=mask` (R = texte, G = réserve, B = fantôme), `?debug=parts` (couche des particules seule)
+  ou `?debug=colors` : sortie shader brute.
 - `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
@@ -122,6 +130,10 @@ La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se cha
   se lit en u inversé), transition en particules à p=0.30/0.45/0.55, parcours réel tap → morceau
   (source « song », 30 s décodées) → intro → trans → hold, tempo verrouillé (122 bpm affiché à
   ~12 s), crédit visible, aucune erreur GPU/console, mise en page 9:16 centrée sur desktop.
+- Compteur mécanique vérifié en captures figées (`?debugState=trans&p=0.30/0.50/0.70`) et sur le
+  flow réel : « 202 » net et animé pendant tout le roulis, points du 6 sortant par le haut et du 7
+  entrant par le bas dans la fenêtre (au repos : aucun rectangle réservé autour du 6), « 2027 »
+  net en hold.
 - Orientation des glyphes ultra-text tranchée objectivement : 4 combinaisons u/v rendues puis
   comparées à un rendu DOM Anton de référence → `u` croissant, `v` de v0 vers v1 (les deux
   « corrections » précédentes donnaient une rotation à 180°). `?tilt=0.5,-0.5` + `?sim=1` vérifiés :
