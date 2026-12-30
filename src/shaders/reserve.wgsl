@@ -33,5 +33,14 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   v = max(v, at(px, vec2i(-6, 0), lim));
   v = max(v, at(px, vec2i(0, 6), lim));
   v = max(v, at(px, vec2i(0, -6), lim));
+  // marge pour le mouvement de la typo (tilt ±9 px, rebond ±7 px dans le masque 1024)
+  v = max(v, at(px, vec2i(9, 0), lim));
+  v = max(v, at(px, vec2i(-9, 0), lim));
+  v = max(v, at(px, vec2i(0, 9), lim));
+  v = max(v, at(px, vec2i(0, -9), lim));
+  v = max(v, at(px, vec2i(12, 0), lim));
+  v = max(v, at(px, vec2i(-12, 0), lim));
+  v = max(v, at(px, vec2i(0, 12), lim));
+  v = max(v, at(px, vec2i(0, -12), lim));
   return vec4f(v, 0.0, 0.0, 1.0);
 }

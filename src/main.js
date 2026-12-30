@@ -51,6 +51,7 @@ const qs = new URLSearchParams(location.search)
 const DEBUG_STATE = qs.get('debugState') // 'hold' | 'trans' : fige l'état pour les captures
 const DEBUG_P = Math.min(1, Math.max(0, parseFloat(qs.get('p') ?? '0.5')))
 const SIM = qs.get('sim') === '1'
+const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
 const audio = createAudio()
@@ -128,13 +129,17 @@ function buildMaskInputs(text) {
 
 const clampSampler = () => device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })
 
-function renderMask(target, inp) {
-  const u = new Float32Array(16)
-  u.set([inp.minx, inp.miny, inp.maxx, inp.maxy], 0)
-  u.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(inp.maxx - inp.minx, 1e-3), 0], 4)
-  u.set([inp.atlas.width, inp.atlas.height, inp.atlas.pxRange, inp.n], 8)
-  const ubuf = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-  device.queue.writeBuffer(ubuf, 0, u)
+// Un état de masque par texte : buffer d'uniforme 128 o (bbox, dst, atl, motion[4]) + bind group.
+const maskTexts = []
+
+function setupMask(target, inp) {
+  const data = new Float32Array(32)
+  data.set([inp.minx, inp.miny, inp.maxx, inp.maxy], 0)
+  data.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(inp.maxx - inp.minx, 1e-3), 0], 4)
+  data.set([inp.atlas.width, inp.atlas.height, inp.atlas.pxRange, inp.n], 8)
+  for (let i = 0; i < 4; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
+  const ubuf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  device.queue.writeBuffer(ubuf, 0, data)
   const gbuf = device.createBuffer({ size: Math.max(16, inp.n * 32), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(gbuf, 0, inp.data)
   const bg = device.createBindGroup({
@@ -146,15 +151,24 @@ function renderMask(target, inp) {
       { binding: 3, resource: { buffer: gbuf } },
     ],
   })
-  const enc = device.createCommandEncoder()
-  const pass = enc.beginRenderPass({
-    colorAttachments: [{ view: target.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-  })
-  pass.setPipeline(maskPipeline)
-  pass.setBindGroup(0, bg)
-  pass.draw(3)
-  pass.end()
-  device.queue.submit([enc.finish()])
+  maskTexts.push({ inp, target, ubuf, bg, data })
+}
+
+// Relancé à chaque frame : ré-échantillonne les glyphes transformés (motion : 4 x vec4 = 16 floats).
+function encodeMasks(enc, motion) {
+  for (const t of maskTexts) {
+    t.data.set(motion, 12)
+    device.queue.writeBuffer(t.ubuf, 0, t.data)
+  }
+  for (const t of maskTexts) {
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{ view: t.target.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+    })
+    pass.setPipeline(maskPipeline)
+    pass.setBindGroup(0, t.bg)
+    pass.draw(3)
+    pass.end()
+  }
 }
 
 function renderReserve() {
@@ -271,6 +285,7 @@ function setState(next) {
 }
 
 function beginTrans() {
+  seedNeeded = true // semis sur les glyphes tels qu'affichés (mouvement compris)
   const tp = audio.tempo()
   transDur = tp.locked && tp.bpm > 60 ? Math.min(2.4, Math.max(0.9, (120 / tp.bpm) * 2)) : 1.05
   status.transDur = transDur
@@ -330,6 +345,75 @@ async function startSound() {
   setState('intro')
 }
 
+/* ---------------------------------------------------------------- mouvement de la typo */
+const tilt = { x: 0, y: 0 }
+const gyro = { tx: 0, ty: 0, at: -1e9 }
+let bassEnv = 0
+const BEAT_N = 64
+const beatRing = new Float32Array(BEAT_N)
+const beatTime = new Float32Array(BEAT_N).fill(-1e9)
+let beatHead = 0
+
+function smooth01(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+// beat tel qu'il était il y a `delay` secondes (pour décaler le rebond de chaque chiffre)
+function beatDelayed(delay) {
+  const want = animT - delay
+  for (let k = 0; k < BEAT_N; k++) {
+    const i = (beatHead - k + BEAT_N) % BEAT_N
+    if (beatTime[i] <= want) return beatRing[i]
+    if (beatTime[i] < want - 1.5) break
+  }
+  return 0
+}
+
+// Transformations (px du masque 1024×1706, radians, échelle) : 4 glyphes.
+//   x = tilt (gyro/souris) ±9 px + boil lent ±1 px ; y = tilt ±6 px − rebond du beat 7 px (retard 35 ms/chiffre)
+//   rot = tilt 0.010 rad + boil 0.0013 rad ; échelle = 1 + 0.028·basse + 0.012·beat
+// Le tout est annulé pendant la transition (amp) pour une passation typo -> particules exacte.
+function computeTypoMotion() {
+  const amp = Math.min(1, (1 - smooth01(0, 0.14, trans)) + smooth01(0.86, 1.0, trans))
+  const out = new Float32Array(16)
+  const tx = tilt.x * 9 * amp
+  const ty = tilt.y * 6 * amp
+  const rot = tilt.x * 0.010 * amp
+  const sc = 1 + 0.028 * bassEnv * amp
+  for (let i = 0; i < 4; i++) {
+    const b = beatDelayed(i * 0.035)
+    out[i * 4 + 0] = tx + 1.1 * Math.sin(animT * 0.55 + i * 2.1) * amp
+    out[i * 4 + 1] = ty - b * 7 * amp
+    out[i * 4 + 2] = rot + 0.0013 * Math.sin(animT * 0.75 + i * 1.37) * amp
+    out[i * 4 + 3] = sc * (1 + 0.012 * b * amp)
+  }
+  return out
+}
+
+function initGyro() {
+  const D = window.DeviceOrientationEvent
+  if (!D) return
+  const listen = () => window.addEventListener('deviceorientation', onOrient, true)
+  try {
+    if (typeof D.requestPermission === 'function') {
+      D.requestPermission().then((r) => { if (r === 'granted') listen() }).catch(() => {})
+    } else {
+      listen()
+    }
+  } catch (err) {
+    console.warn('gyro', err)
+  }
+}
+function onOrient(e) {
+  if (e.gamma == null && e.beta == null) return
+  const g = Math.max(-28, Math.min(28, e.gamma || 0))
+  const b = Math.max(-28, Math.min(28, (e.beta || 0) - 45))
+  gyro.tx = g / 28
+  gyro.ty = b / 28
+  gyro.at = performance.now()
+}
+
 /* ---------------------------------------------------------------- boucle */
 function tick(now) {
   requestAnimationFrame(tick)
@@ -364,12 +448,30 @@ function tick(now) {
     // ---- état (transition 2026 -> 2027)
     if (!frozen) advanceState(f)
 
-    // ---- pointeur lissé
+    // ---- pointeur lissé + tilt (gyro sur iPhone, souris/pointeur sur desktop)
     pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 7)
     pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 7)
+    const gyroOn = performance.now() - gyro.at < 1500
+    let ttX = pointer.tx * 2 - 1
+    let ttY = pointer.ty * 2 - 1
+    if (gyroOn) { ttX = gyro.tx; ttY = gyro.ty }
+    if (TILT_DEBUG) { ttX = TILT_DEBUG[0] ?? 0; ttY = TILT_DEBUG[1] ?? 0 }
+    tilt.x += (ttX - tilt.x) * Math.min(1, dt * 6)
+    tilt.y += (ttY - tilt.y) * Math.min(1, dt * 6)
+    status.tilt = [+tilt.x.toFixed(3), +tilt.y.toFixed(3), gyroOn]
+
+    // enveloppes pour la typo : basse lissée, historique du beat (vague par chiffre)
+    const bassNow = Math.min(1, f[1])
+    bassEnv += (bassNow - bassEnv) * (1 - Math.exp(-dt * (bassNow > bassEnv ? 18 : 6)))
+    beatHead = (beatHead + 1) % BEAT_N
+    beatRing[beatHead] = Math.min(1.5, f[4])
+    beatTime[beatHead] = animT
+    const motion = computeTypoMotion()
+    status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
 
     // ---- uniformes
-    frameData.set([W, H, animT, effDpr, pointer.x, pointer.y, 1, 0], 0)
+    const useTilt = gyroOn || !!TILT_DEBUG
+    frameData.set([W, H, animT, effDpr, useTilt ? 0.5 + 0.5 * tilt.x : pointer.x, useTilt ? 0.5 + 0.5 * tilt.y : pointer.y, 1, 0], 0)
     device.queue.writeBuffer(frameBuf, 0, frameData)
 
     const th = theme()
@@ -398,6 +500,9 @@ function tick(now) {
     }
 
     const enc = device.createCommandEncoder()
+
+    // masques ré-échantillonnés à chaque frame (mouvement de la typo)
+    encodeMasks(enc, motion)
 
     if (seedNeeded) {
       seedNeeded = false
@@ -577,8 +682,8 @@ async function boot() {
     rects: Array.from(t26.glyphs.rects).slice(0, 8).map((v) => Math.round(v * 100) / 100),
     atlas: [t26.atlas.width, t26.atlas.height, t26.atlas.pxRange],
   }
-  renderMask(mask26, buildMaskInputs(t26))
-  renderMask(mask27, buildMaskInputs(t27))
+  setupMask(mask26, buildMaskInputs(t26))
+  setupMask(mask27, buildMaskInputs(t27))
   renderReserve()
 
   status.stage = 'ready'
@@ -607,7 +712,10 @@ async function boot() {
 }
 
 /* ---------------------------------------------------------------- entrées */
-openBtn.addEventListener('click', startSound)
+openBtn.addEventListener('click', () => {
+  initGyro() // permission iOS : doit être demandée dans le geste
+  startSound()
+})
 
 window.addEventListener('pointermove', (e) => {
   const r = canvas.getBoundingClientRect()

@@ -50,7 +50,21 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   frontière de mesure si le tempo est verrouillé ; durée 2 temps) `→ hold` (2027).
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
-- **Interaction** : la position du pointeur déplace le champ d'encre (lissée).
+- **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission
+  `DeviceOrientationEvent.requestPermission()` demandée dans le tap, repli pointeur si refusée) ou
+  **souris/pointeur** sur desktop — lisse le champ d'encre (via `pointer`) et fait bouger la typo :
+  - **parallaxe** : tilt ±9 px / ±6 px et ±0,010 rad (0,57°) sur les glyphes ;
+  - **respiration** sur la basse : échelle 1 → 1,028 (enveloppe attaque 18 / retombée 6) ;
+  - **rebond par chiffre** : chaque kick fait sauter le chiffre de 7 px (masque) avec un retard de
+    35 ms par chiffre (vague 2-0-2-7) — historique du beat en anneau, `beatDelayed()` ;
+  - **boil** : ±1,1 px et ±0,0013 rad par glyphe, sinusoïdes lentes déphasées (l'affiche vit sans son).
+  Mécanique : `mask.wgsl` porte une transformation par glyphe (translation, rotation, échelle autour
+  du centre du bloc) et **les masques sont ré-échantillonnés à chaque frame** depuis l'atlas SDF
+  (bords nets, trame de 2 px fixe → les points se ré-répartissent au lieu de glisser). L'amplitude
+  est annulée pendant la transition (`amp` 1 → 0 sur `trans` 0..0.14, retour 0.86..1) et le semis
+  des particules (`seed`) est relancé au début de la transition, sur les masques tels qu'affichés :
+  la passation typo → particules reste exacte. La réserve du fond est dilatée à ±12 texels pour
+  garder la marge du mouvement.
 - **Crédit** : pied de carte `musique · Leafar Legov — Alone · Giegling.net` (lien) au-dessus du
   lien `theshaders.fr`.
 
@@ -97,6 +111,7 @@ La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se cha
 - `?sim=1` : features audio synthétiques (batterie à 120 bpm) pour les captures sans son.
 - `?debugState=hold` : fige l'état final (2027). `?debugState=trans&p=0.45` : fige la transition.
 - `?debug=mask` (R = texte, G = réserve, B = fantôme) ou `?debug=colors` : sortie shader brute.
+- `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
 
@@ -107,7 +122,12 @@ La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se cha
   se lit en u inversé), transition en particules à p=0.30/0.45/0.55, parcours réel tap → morceau
   (source « song », 30 s décodées) → intro → trans → hold, tempo verrouillé (122 bpm affiché à
   ~12 s), crédit visible, aucune erreur GPU/console, mise en page 9:16 centrée sur desktop.
-- Pas encore : test sur iPhone réel (Safari 26), mesure de fps sur appareil (le headless bride
-  rAF à ~15 i/s), déploiement Cloudflare. Note : le morceau est sous copyright (Giegling) —
+- Orientation des glyphes ultra-text tranchée objectivement : 4 combinaisons u/v rendues puis
+  comparées à un rendu DOM Anton de référence → `u` croissant, `v` de v0 vers v1 (les deux
+  « corrections » précédentes donnaient une rotation à 180°). `?tilt=0.5,-0.5` + `?sim=1` vérifiés :
+  `status.motion` suit tilt (tx ≈ 5,3 px), la basse (échelle 1,014 → 1,029) et le beat
+  (ty −3 → −10 px).
+- Pas encore : test sur iPhone réel (Safari 26) — notamment la permission gyro et le coût de la
+  passe masque par frame ; mesure de fps sur appareil (le headless bride rAF à ~15 i/s). Note : le morceau est sous copyright (Giegling) —
   crédit et lien sont dans la carte et ici ; pour une diffusion publique large, c'est à voir
   avec le label.
