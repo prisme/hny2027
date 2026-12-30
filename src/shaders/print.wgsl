@@ -29,7 +29,8 @@ struct Params {
   chot: vec4f,   // encre d'accent (rouge)
   cink: vec4f,   // encre principale
   cpaper: vec4f, // papier
-  extra: vec4f,
+  extra: vec4f,  // fenêtre du dernier chiffre (px du masque)
+  extra2: vec4f, // x > 0.5 : typo sans aliasing (contraste avec le fond tramé)
 };
 
 @group(0) @binding(0) var<uniform> fr: Frame;
@@ -39,6 +40,7 @@ struct Params {
 @group(0) @binding(4) var mask7: texture_2d<f32>;    // dernier chiffre : 7
 @group(0) @binding(5) var partTex: texture_2d<f32>;
 @group(0) @binding(6) var maskRes: texture_2d<f32>;
+@group(0) @binding(7) var maskSmp: sampler;
 
 const MASKW: f32 = 1024.0;
 const MASKH: f32 = 1706.0;
@@ -154,8 +156,33 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   col = lay(col, shade, ink(covInk * 0.5, ig));
   col = lay(col, pr.cink.rgb, ink(covInk, by));
   col = lay(col, pr.chot.rgb, ink(covHot, by));
-  col = lay(col, pr.chot.rgb, ink(covGhost, by));
-  col = lay(col, pr.cink.rgb, ink(covText, by));
+
+  // ---- typographie : deux rendus
+  //  * tramé (défaut historique) : mêmes points de trame que le fond, seuil bayer ;
+  //  * sans aliasing (?typo=aa) : masque échantillonné au pixel (bilinéaire, SDF) + couverture
+  //    lissée -> encre pleine aux bords nets, en contraste avec le fond tramé.
+  let tyAA = pr.extra2.x > 0.5;
+  if (tyAA) {
+    // « 202 » sans aliasing (encre pleine, bord lissé) …
+    let uvp = pos.xy / res;
+    let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r;
+    let tA = smoothstep(0.30, 0.70, headA);
+    // … fantôme rouge AA du « 202 », décalé de 2 px du masque
+    let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
+    let ghA = textureSampleLevel(maskHead, maskSmp, guv, 0.0).r;
+    let gA = smoothstep(0.30, 0.70, ghA);
+    // … et le dernier chiffre reste TRAMÉ comme le fond : à la bascule il devient les points
+    // (mêmes cellules) — la passation compteur garde exactement la même matière.
+    let covDigit = max(d6 * w6, d7 * w7);
+    let covGhostDigit = max(g6 * w6, g7 * w7) * 0.6;
+    col = lay(col, pr.chot.rgb, ink(covGhostDigit, by));
+    col = lay(col, pr.chot.rgb, gA);
+    col = lay(col, pr.cink.rgb, ink(covDigit, by));
+    col = lay(col, pr.cink.rgb, tA);
+  } else {
+    col = lay(col, pr.chot.rgb, ink(covGhost, by));
+    col = lay(col, pr.cink.rgb, ink(covText, by));
+  }
 
   // ---- particules (pré-multipliées) par-dessus
   let pt2 = vec2i(clamp(vec2i(center), vec2i(0), vec2i(i32(res.x) - 1, i32(res.y) - 1)));

@@ -51,6 +51,7 @@ const qs = new URLSearchParams(location.search)
 const DEBUG_STATE = qs.get('debugState') // 'hold' | 'trans' : fige l'état pour les captures
 const DEBUG_P = Math.min(1, Math.max(0, parseFloat(qs.get('p') ?? '0.5')))
 const SIM = qs.get('sim') === '1'
+const TYPO_DITHER = qs.get('typo') === 'dither' // défaut : typo sans aliasing (contraste avec le fond tramé)
 const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
@@ -103,7 +104,7 @@ let fpsAcc = 0, fpsN = 0, hudAt = 0
 
 const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
 const frameData = new Float32Array(8)
-const paramData = new Float32Array(32)
+const paramData = new Float32Array(36)
 const seedData = new Float32Array(12)
 const updateData = new Float32Array(16)
 const dotsData = new Float32Array(16)
@@ -275,6 +276,7 @@ function rebuildBindGroups() {
       { binding: 4, resource: mask7.createView() },
       { binding: 5, resource: partTex.createView() },
       { binding: 6, resource: maskRes.createView() },
+      { binding: 7, resource: clampSampler() },
     ],
   })
   seedBG = device.createBindGroup({
@@ -620,6 +622,7 @@ function tick(now) {
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
     paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
+    paramData.set([TYPO_DITHER ? 0 : 1, 0, 0, 0], 32) // extra2 : typo sans aliasing
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -780,7 +783,7 @@ async function boot() {
 
   const U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
   frameBuf = device.createBuffer({ label: 'frame', size: 32, usage: U })
-  paramBuf = device.createBuffer({ label: 'params', size: 128, usage: U })
+  paramBuf = device.createBuffer({ label: 'params', size: 144, usage: U })
   seedBuf = device.createBuffer({ label: 'seedU', size: 48, usage: U })
   updateBuf = device.createBuffer({ label: 'updateU', size: 64, usage: U })
   dotsBuf = device.createBuffer({ label: 'dotsU', size: 64, usage: U })

@@ -37,6 +37,12 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
+- **Typographie : deux rendus** (`print.wgsl`, `Params.extra2.x`) — par défaut **sans aliasing** :
+  le « 202 » est échantillonné au pixel depuis l'atlas SDF (`textureSampleLevel` bilinéaire +
+  `smoothstep(0.30, 0.70)` → encre pleine, bords lissés, fantôme rouge AA décalé de 2 px du masque),
+  en contraste avec le fond tramé ; le **dernier chiffre reste tramé** (mêmes cellules que les
+  points du compteur → la bascule imprimé ↔ points garde la même matière). `?typo=dither` rend à
+  nouveau les quatre chiffres en trame (mêmes points que le fond).
 - **Passe d'impression** (`print.wgsl`) : champ d'encre abstrait (fbm à domaine déformé, anneau de
   beat, accents rouges), **tramage ordonné 2 px CSS** (`bayer8` + `ign`), trois encres plates,
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /
@@ -132,6 +138,8 @@ sur la carte permet d'essayer un autre morceau.
 - `?debug=mask` (R = texte, G = réserve, B = fantôme), `?debug=parts` (couche des particules seule)
   ou `?debug=colors` : sortie shader brute.
 - `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
+- `?typo=dither` : revient à la typo tramée (par défaut : « 202 » sans aliasing, dernier chiffre et
+  fond tramés).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
 
