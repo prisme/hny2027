@@ -104,25 +104,26 @@ src/shaders/dots.wgsl      rendu des particules
 public/dsp.wasm            analyseur Blood (copié d'INKDROP)
 ```
 
-## Musique — Leafar Legov « Alone » (Giegling)
+## Musique — Traumprinz « Believe » (Giegling)
 
-Le morceau de la carte est **Leafar Legov — Alone** (Giegling, 2019 ; source
-https://youtu.be/6PZGDS1fR8M, crédit affiché en pied de carte avec lien vers **Giegling.net**).
+Le morceau de la carte est **Traumprinz — Believe** (Giegling ; source
+https://youtu.be/TQKV_CG_4Ns, crédit affiché en pied de carte avec lien vers **Giegling.net**).
 
-Extrait bouclé dans `public/songs/leafar-alone.m4a` (décrit par `public/songs/index.json`) :
-- 60 temps à **120,02 bpm** = 29,995 s, départ sur le kick à **300,073 s** (temps de la grille à
-  300,083 s), section 300–330 s : groove stable (R(grave) 0,80–0,93) et le plus riche en médiums /
-  aigus (level .86, mid .82, treble .66) — c'est là que la carte réagit le mieux ;
-- boucle sans couture : les 0,25 premières secondes sont la suite naturelle du morceau (330 s)
-  fondue dans la tête — aucun fondu vers le silence ; RMS normalisé à −12 dBFS ;
-- AAC 128 kbps stéréo, 469 Ko (afconvert ; ffmpeg est cassé sur cette machine).
+Extrait bouclé dans `public/songs/traumprinz-believe.m4a` (décrit par `public/songs/index.json`) :
+- 60 temps à **122,94 bpm** = 29,283 s, départ sur le kick à **318,357 s** (grille à 318,367 s),
+  section 318–348 s : groove le plus verrouillé du morceau (R(grave) 0,94–0,96, R(flux) 0,74–0,82)
+  et riche en médiums/aigus (level .79, mid .72, treble .40) — c'est là que la carte réagit le mieux ;
+- boucle sans couture : les 0,25 premières secondes sont la suite naturelle du morceau (348 s)
+  fondue dans la tête — aucun fondu vers le silence ; RMS normalisé à −12 dBFS (mesuré −12,8) ;
+- AAC 128 kbps stéréo, 474 Ko (afconvert ; ffmpeg est cassé sur cette machine).
 
-Outils : `node tools/scan_track.mjs <wav> --bpm 120.02` (fenêtres glissantes : énergie par bande,
-débit de beats, grid-fit R) et `python3 tools/make_song.py --src <wav stéréo> --target 300.073
---no-align --bpm 120.02 --beats 60 --out public/songs/leafar-alone.m4a` (calage kick, boucle,
-normalisation, encodage, vérification de la couture). Sources : `tracks-src/` (ignoré par git).
-La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se charge pas, et
-**glisser-déposer un fichier audio** sur la carte permet d'essayer un autre morceau.
+Outils : `node tools/scan_track.mjs <wav> --bpm 122.94` (fenêtres glissantes : énergie par bande,
+débit de beats, grid-fit R — c'est lui qui a tranché le BPM : le tempo tracker annonçait 123/122,94
+avec une grille molle, le scan a montré un R(grave) 0,95 à 314–320 s) et
+`python3 tools/make_song.py --src <wav stéréo> --target 318.357 --no-align --bpm 122.94 --beats 60 --out public/songs/traumprinz-believe.m4a` (boucle, normalisation, encodage,
+vérification de la couture). Sources : `tracks-src/` (ignoré par git). La boucle de démo intégrée
+(122 bpm) reste le secours si le fichier ne se charge pas, et **glisser-déposer un fichier audio**
+sur la carte permet d'essayer un autre morceau.
 
 ## Hooks de test
 
