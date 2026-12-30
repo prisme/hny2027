@@ -33,8 +33,8 @@ fn update(@builtin(global_invocation_id) gid: vec3u) {
   let beat = uu.au.y;
   let aspect = uu.grid.w;
 
-  // roulis : court temps mort, puis ease in-out jusqu'à H
-  let roll = clamp((trans - 0.05) / 0.90, 0.0, 1.0);
+  // roulis : de trans 0.075 (points du 6 en place) à 0.915 (points du 7 posés), ease in-out
+  let roll = clamp((trans - 0.075) / 0.84, 0.0, 1.0);
   let e = roll * roll * (3.0 - 2.0 * roll);
   let s = e * H;
   var uv: vec2f;
@@ -44,7 +44,7 @@ fn update(@builtin(global_invocation_id) gid: vec3u) {
     uv = p.h27 + vec2f(0.0, H - s); // le 7 entre par le bas et monte à sa place
   }
 
-  let act = sin(PI * clamp(trans, 0.0, 1.0));
+  let act = sin(PI * clamp((trans - 0.075) / 0.84, 0.0, 1.0)); // 0 aux deux bouts : passation exacte
   let c = uu.centre.xy;
   let ar = vec2f(aspect, 1.0);
   var q = (uv - c) * ar;

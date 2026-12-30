@@ -114,19 +114,22 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let d7 = textureLoad(mask7, mt, 0).r;
   // compteur mécanique : le « 202 » reste imprimé ; le 6 s'efface quand ses points décollent,
   // le 7 se réimprime quand ils se posent (les points roulent dans la fenêtre du chiffre)
-  let w6 = 1.0 - smoothstep(0.0, 0.12, trans);
-  let w7 = smoothstep(0.88, 1.0, trans);
+  // bascule NETTE : le 6 imprimé cède la place aux points (mêmes cellules, semis pris sur le
+  // masque au repos), puis les points posés en 7 rendent la main au 7 imprimé. Pas de fondu tramé.
+  let w6 = 1.0 - step(0.075, trans);
+  let w7 = step(0.945, trans);
   let covText = max(head, max(d6 * w6, d7 * w7));
 
-  // zone calme autour de l'année : réserve dilatée + fenêtre du chiffre (case du compteur,
-  // marge 8 px) entièrement réservée : c'est l'ouverture du compteur
+  // zone calme autour de l'année : réserve des glyphes (R tête, G dernier chiffre) ; pendant le
+  // roulis la réserve du chiffre laisse place à un HALO FEUTRÉ autour de la case du compteur
+  // (plus de rectangle net : fondu sur ~30 px du masque)
   let muv = uvc * vec2f(MASKW, MASKH);
   let w = pr.extra;
-  let winR = step(w.x - 8.0, muv.x) * step(w.y - 8.0, muv.y)
-    * step(muv.x, w.z + 8.0) * step(muv.y, w.w + 8.0);
-  // l'ouverture du compteur ne s'ouvre que pendant le roulis (au repos : réserve des glyphes seule)
-  let winMix = smoothstep(0.0, 0.12, trans) * (1.0 - smoothstep(0.88, 1.0, trans));
-  let reserve = max(textureLoad(maskRes, mt, 0).r, winR * winMix);
+  let ex = min(min(muv.x - (w.x - 20.0), (w.z + 20.0) - muv.x), min(muv.y - (w.y - 20.0), (w.w + 20.0) - muv.y));
+  let halo = smoothstep(0.0, 30.0, ex);
+  let winMix = smoothstep(0.06, 0.10, trans) * (1.0 - smoothstep(0.93, 0.97, trans));
+  let resTex = textureLoad(maskRes, mt, 0);
+  let reserve = max(resTex.r, max(resTex.g * (1.0 - winMix), halo * winMix));
 
   var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * level + 0.55 * ring + 0.07 * energy);
   covInk = covInk * (1.0 - 0.96 * reserve);

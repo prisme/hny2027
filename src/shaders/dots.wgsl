@@ -42,11 +42,14 @@ fn shader_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
 
 @fragment
 fn shader_fs(in: VOut) -> @location(0) vec4f {
-  // découpe à la fenêtre du chiffre (les points sortent/entrent par l'ouverture)
-  if (in.uv.x < du.win.x || in.uv.y < du.win.y || in.uv.x > du.win.z || in.uv.y > du.win.w) {
+  // fenêtre du chiffre : fondu feutré sur ~2,5 cellules (l'ouverture du compteur n'a pas de bord net)
+  let fcx = min(in.uv.x - du.win.x, du.win.z - in.uv.x) * du.grid.x;
+  let fcy = min(in.uv.y - du.win.y, du.win.w - in.uv.y) * du.grid.y;
+  let edge = smoothstep(0.0, 2.5, min(fcx, fcy));
+  if (edge <= 0.0) {
     return vec4f(0.0);
   }
   let c = select(du.cink.rgb, du.chot.rgb, in.cls > 0.5);
-  let a = clamp(in.alpha, 0.0, 1.0);
+  let a = clamp(in.alpha, 0.0, 1.0) * edge;
   return vec4f(c * a, a);
 }

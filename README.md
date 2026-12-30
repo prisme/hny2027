@@ -42,19 +42,18 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /
   `#dc1f3a` par défaut, « blood » (papier `#0a0a0a`, encre `#f4ede4`) si `prefers-color-scheme: dark`.
 - **Transition — compteur mécanique** : trois masques de typo dans le même repère —
-  `head` (« 202 », toujours imprimé), `6` et `7` (dernier chiffre). Le « 202 » continue de vivre
-  (tilt, respiration, rebond) pendant toute la transition. Le dernier chiffre est une case de
-  compteur : fenêtre `digitWin` (px du masque) passée dans `Params.extra`, remplie par la réserve
-  pendant le roulis (`winMix`), et **les points d'encre la traversent** : `seed.wgsl` sème deux
-  particules par cellule d'impression (une par point du 6, kind 0 « sort », une par point du 7,
-  kind 1 « entre »), avec la même règle de tramage que l'impression. `update.wgsl` est sans état :
-  `s = ease(trans)·H` (H = `rollH` ≈ 0,29 UV, une hauteur de chiffre) ; le 6 monte
-  (`h26 − s`) et sort par le haut, le 7 entre par le bas (`h27 + (H − s)`) et se pose, avec un
-  léger tourbillon d'encre autour du centre du chiffre (basse/beat) et un peu de turbulence.
-  `dots.wgsl` dessine chaque point en carré d'une cellule et **découpe à la fenêtre** : c'est
-  l'ouverture du compteur. Le 6 imprimé s'efface quand ses points décollent (trans 0→0,12), le 7
-  se réimprime quand ils se sont posés (0,88→1) → passation exacte. Le semis est relancé au début
-  de la transition ; la capacité est passée à 300 000 particules (2 par cellule).
+  `head` (« 202 », toujours imprimé), `6` et `7` (dernier chiffre, textes `digitWin`/`rollH`). Le
+  « 202 » continue de vivre (tilt, kick, snare) pendant toute la transition. Le dernier chiffre
+  est une case de compteur : **bascule nette** à trans 0,075 (le 6 imprimé cède la place aux
+  points — le semis est pris à cet instant, chiffre revenu au repos : mêmes cellules, zéro
+  décalage, pas de fondu tramé) ; les points roulent (`update.wgsl` sans état : `s = ease(trans)·H`,
+  le 6 monte de `s` et sort, le 7 entre par le bas à `h27 + (H − s)`, léger tourbillon autour du
+  centre du chiffre, `roll` 0,075→0,915, tourbillon nul aux deux bouts) ; puis à trans 0,945 les
+  points posés en 7 rendent la main au 7 imprimé (même position). Ouverture du compteur : plus de
+  rectangle réservé — la réserve du chiffre (`reserve.wgsl` G) laisse place à un **halo feutré**
+  (`smoothstep` sur ~30 px du masque, `winMix` 0,06→0,10 / 0,93→0,97) et la découpe des points à
+  la fenêtre est **feutrée** sur ~2,5 cellules (`dots.wgsl`). Capacité 300 000 particules (2 par
+  cellule : kind 0 = point du 6, kind 1 = point du 7).
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission

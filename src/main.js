@@ -92,6 +92,7 @@ let transDur = 1.6
 let prevBar = 0
 let frozen = false
 const INTRO_DELAY = 2.0 // secondes de son avant de pouvoir basculer 2026 -> 2027
+let transSeeded = false // semis des points du compteur fait pour cette transition
 let song = null // morceau de la carte (public/songs/index.json)
 // compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
 let digitWin = new Float32Array([0, 0, 0, 0])
@@ -310,7 +311,7 @@ function setState(next) {
 }
 
 function beginTrans() {
-  seedNeeded = true // semis sur les glyphes tels qu'affichés (mouvement compris)
+  transSeeded = false // le semis des points part quand le chiffre est revenu au repos (trans > 0.07)
   const tp = audio.tempo()
   transDur = tp.locked && tp.bpm > 60 ? Math.min(2.4, Math.max(0.9, (120 / tp.bpm) * 2)) : 1.05
   status.transDur = transDur
@@ -414,7 +415,9 @@ const snareDelayed = (delay) => ringLookup(snareRing, snareTime, snareHead, dela
 // Le dernier chiffre passe la main aux particules : son mouvement est annulé pendant la
 // transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1) ; le « 202 » bouge en continu.
 function computeTypoMotion() {
-  const ampDigit = Math.min(1, (1 - smooth01(0, 0.14, trans)) + smooth01(0.86, 1.0, trans))
+  // 1 au repos, 0 pendant tout le roulis (0.06 -> 0.95) : le chiffre est à sa place aux deux
+  // bascules nettes (points -> 7 imprimé), puis le mouvement reprend.
+  const ampDigit = Math.min(1, (1 - smooth01(0, 0.06, trans)) + smooth01(0.95, 1.0, trans))
   const out = new Float32Array(16)
   for (let i = 0; i < 4; i++) {
     const amp = i < 3 ? 1 : ampDigit
@@ -563,7 +566,7 @@ function tick(now) {
       f[0], f[1], f[2], f[3], f[4], f[5], f[6],
       tp.tempo, tp.phase, tp.bar,
       trans, 1.0, 0.0, W / H,
-      state === 'trans' || (trans > 0.0005 && trans < 0.9995) ? 1.0 : 0.0,
+      trans > 0.075 && trans < 0.945 ? 1.0 : 0.0, // particules visibles seulement entre les deux bascules nettes
       DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : DEBUG_MASK === 'parts' ? 3 : 0,
     ], 0)
     paramData.set([...toF(th.hot), 0], 16)
@@ -574,7 +577,7 @@ function tick(now) {
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
     const groups = Math.ceil(count / 64)
-    const showing = trans > 0.0005 && trans < 0.9995
+    const showing = trans > 0.075 && trans < 0.945
 
     if (showing) {
       updateData.set([cols, rows, cellPx, W / H], 0)
@@ -589,6 +592,11 @@ function tick(now) {
     // masques ré-échantillonnés à chaque frame (mouvement de la typo)
     encodeMasks(enc, { head: motHead, d6: motDigit, d7: motDigit })
 
+    // semis au moment où les points prennent la main : le chiffre est revenu au repos
+    if (trans > 0.07 && !transSeeded) {
+      seedNeeded = true
+      transSeeded = true
+    }
     if (seedNeeded) {
       seedNeeded = false
       const cp = enc.beginComputePass()
