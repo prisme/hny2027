@@ -1,4 +1,4 @@
-# hny2027 — https://hny2027.jeremy-saintprix.workers.dev
+# HNY 2027 — https://hny2027.jeremy-saintprix.workers.dev
 
 Carte de vœux WebGPU, mobile d'abord : « 2026 » puis « 2027 » en très gros caractères imprimés
 (tramage + encres plates) par-dessus un shader d'encre abstrait réactif au son. Un tap lance le
@@ -9,6 +9,13 @@ chiffre pendant que ceux du 7 entrent par le bas et se posent.
 | avant play | 2026 (clair) | 2026 (« blood ») | transition 6→7 | 2027 |
 | :---: | :---: | :---: | :---: | :---: |
 | ![prompt](docs/readme-prompt.png) | ![2026 clair](docs/readme-light-2026.png) | ![2026 sombre](docs/readme-dark-2026.png) | ![transition](docs/readme-transition.png) | ![2027](docs/readme-light-2027.png) |
+
+## Méta / partage
+
+`<title>HNY 2027 — theshaders.fr</title>`, description FR, Open Graph complet et Twitter
+`summary_large_image` (image `public/og.jpg`, 1200×630, composée pour l'occasion : « HNY 2027 » en
+Anton à gauche, capture de la carte à droite, crédits en pied ; `assets` : `public/apple-touch-icon.png`
+180×180 « 27 » + point rouge), `theme-color` clair/sombre, canonical. Favicon SVG inline (27 + point).
 
 ## Lancer / déployer
 
