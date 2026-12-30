@@ -17,6 +17,8 @@ const MASK_W = 1024
 const MASK_H = 1706
 const MAX_PARTS = 300000
 const PARTICLE_BYTES = 48 // 4 x vec2 + vec4 = 48 octets
+const PROMPT_W = 0.56 // le prompt : plus petit que l'année, centré
+const PROMPT_Y = 0.455
 const TITLE_Y = 0.40 // centre vertical de l'année dans la carte (UV, y vers le bas)
 const TITLE_W = 0.88 // largeur de l'année (fraction de la largeur de la carte)
 
@@ -91,7 +93,7 @@ let trans = 0
 let transDur = 1.6
 let prevBar = 0
 let frozen = false
-const INTRO_DELAY = 2.0 // secondes de son avant de pouvoir basculer 2026 -> 2027
+const INTRO_DELAY = 3.0 // secondes de son avant de pouvoir basculer 2026 -> 2027
 let transSeeded = false // semis des points du compteur fait pour cette transition
 let song = null // morceau de la carte (public/songs/index.json)
 // compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
@@ -154,10 +156,12 @@ const clampSampler = () => device.createSampler({ magFilter: 'linear', minFilter
 // 128 o (bbox, dst, atl, motion[4]) + bind group. Tous partagent le repère de la capture t26.
 const maskTexts = []
 
-function setupMask(key, target, inp, frame) {
+function setupMask(key, target, inp, frame, opts = {}) {
   const data = new Float32Array(60)
+  const fw = opts.w ?? TITLE_W // largeur du bloc (fraction de la largeur du masque)
+  const fy = opts.y ?? TITLE_Y // centre vertical du bloc (fraction de la hauteur)
   data.set([frame.minx, frame.miny, frame.maxx, frame.maxy], 0)
-  data.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(frame.maxx - frame.minx, 1e-3), 0], 4)
+  data.set([MASK_W * 0.5, MASK_H * fy, (fw * MASK_W) / Math.max(frame.maxx - frame.minx, 1e-3), 0], 4)
   data.set([frame.atlas.width, frame.atlas.height, frame.atlas.pxRange, inp.n], 8)
   for (let i = 0; i < 12; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
   const ubuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
@@ -414,13 +418,14 @@ const snareDelayed = (delay) => ringLookup(snareRing, snareTime, snareHead, dela
 //   rot = tilt 0.010 rad + snare 0.005 rad (alterné) ; échelle = 1 + 0.016·kick + 0.006·snare
 // Le dernier chiffre passe la main aux particules : son mouvement est annulé pendant la
 // transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1) ; le « 202 » bouge en continu.
-function computeTypoMotion() {
-  // 1 au repos, 0 pendant tout le roulis (0.06 -> 0.95) : le chiffre est à sa place aux deux
-  // bascules nettes (points -> 7 imprimé), puis le mouvement reprend.
+function computeTypoMotion(count = 4) {
+  // « 202 » toujours imprimé : amp = 1. Le dernier chiffre (index 3, count = 4 seulement) passe la
+  // main aux points : son mouvement est annulé pendant la transition. Le prompt (count = 8)
+  // reçoit exactement le même traitement que l'année : tilt, kick, snare (vague par lettre).
   const ampDigit = Math.min(1, (1 - smooth01(0, 0.06, trans)) + smooth01(0.95, 1.0, trans))
-  const out = new Float32Array(16)
-  for (let i = 0; i < 4; i++) {
-    const amp = i < 3 ? 1 : ampDigit
+  const out = new Float32Array(count * 4)
+  for (let i = 0; i < count; i++) {
+    const amp = count === 4 && i === 3 ? ampDigit : 1
     const k = beatDelayed(i * 0.035)
     const s = snareDelayed(i * 0.022)
     const sign = i % 2 === 0 ? 1 : -1
@@ -617,6 +622,7 @@ function tick(now) {
     const mot7 = blankMotion()
     mot7.set(motion.subarray(12, 16), 0)
     const motPrompt = blankMotion()
+    motPrompt.set(computeTypoMotion(8), 0) // « believe » : 8 lettres, même effet que l'année
 
     // ---- uniformes
     const useTilt = gyroOn || !!TILT_DEBUG
@@ -625,11 +631,11 @@ function tick(now) {
 
     // révélation de la typo : rien avant le play (idle), puis balayage haut -> bas à l'intro
     let sweepPos = -0.25
-    if (state === 'intro') sweepPos = Math.min(1.3, Math.max(0, (animT - stateT - 0.22) / 0.95) * 1.3)
+    if (state === 'intro') sweepPos = Math.min(1.3, Math.max(0, (animT - stateT - 0.30) / 1.0) * 1.3)
     else if (state !== 'idle') sweepPos = 1.3
     // prompt avant le play : il s'imprime au chargement, puis s'efface au tap (avant l'année)
     let promptVis = Math.min(1.3, (animT / 0.9) * 1.3)
-    if (state === 'intro') promptVis = Math.max(-0.35, 1.3 - ((animT - stateT) / 0.28) * 1.65)
+    if (state === 'intro') promptVis = Math.max(-0.35, 1.3 - ((animT - stateT) / 0.35) * 1.65)
     else if (state !== 'idle') promptVis = -0.35
     status.sweep = +sweepPos.toFixed(2)
     status.promptVis = +promptVis.toFixed(2)
@@ -876,7 +882,7 @@ async function boot() {
   setupMask('d6', mask6, subsetInputs(inp26, [3]), inp26)
   setupMask('d7', mask7, subsetInputs(inp27, [3], shift27), inp26)
   const inpP = buildMaskInputs(tP)
-  setupMask('prompt', maskPrompt, inpP, inpP)
+  setupMask('prompt', maskPrompt, inpP, inpP, { w: PROMPT_W, y: PROMPT_Y })
   status.promptInfo = {
     n: inpP.n,
     bbox: [inpP.minx, inpP.miny, inpP.maxx, inpP.maxy].map((v) => Math.round(v)),

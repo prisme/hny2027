@@ -50,6 +50,7 @@ canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display:
 
 /* Les textes capturés par ultra-text restent dans le DOM (accessibles) mais invisibles :
    c'est le shader qui les imprime. */
+#capPrompt { letter-spacing: 0.035em; }
 .cap {
   position: absolute;
   left: 0;

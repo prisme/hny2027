@@ -6,9 +6,9 @@ son ; au temps suivant, le « 202 » reste imprimé et seul le dernier chiffre b
 compteur mécanique : les points d'encre du 6 roulent vers le haut et sortent par la fenêtre du
 chiffre pendant que ceux du 7 entrent par le bas et se posent.
 
-| clair (papier crème) | sombre (« blood ») | transition | 2027 |
-| :---: | :---: | :---: | :---: |
-| ![2026 clair](docs/readme-light-2026.png) | ![2026 sombre](docs/readme-dark-2026.png) | ![transition](docs/readme-transition.png) | ![2027](docs/readme-light-2027.png) |
+| avant play | 2026 (clair) | 2026 (« blood ») | transition 6→7 | 2027 |
+| :---: | :---: | :---: | :---: | :---: |
+| ![prompt](docs/readme-prompt.png) | ![2026 clair](docs/readme-light-2026.png) | ![2026 sombre](docs/readme-dark-2026.png) | ![transition](docs/readme-transition.png) | ![2027](docs/readme-light-2027.png) |
 
 ## Lancer / déployer
 
@@ -38,10 +38,14 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
 - **Prompt avant le play** : à la place de l'année, un troisième texte capturé par ultra-text —
-  **« Believe »** par défaut (titre du morceau + mot de nouvel an ; `?prompt=Texte` pour essayer
-  une autre accroche). Même rendu négatif AA ; il s'imprime par balayage au chargement (0,9 s),
-  s'efface au tap (0,28 s), puis l'année s'imprime (balayage décalé de 0,22 s). Les masques
-  acceptent jusqu'à 12 glyphes par calque (`mask.wgsl`, `motion: array<vec4f, 12>`).
+  **« believe »** en minuscules (titre du morceau + mot de nouvel an) avec un léger tracking
+  (`letter-spacing: 0.035em` sur `#capPrompt`), `?prompt=Texte` pour essayer une autre accroche.
+  Cadre propre : **56 % de la largeur** du masque (`PROMPT_W`), centré à 45,5 % de la hauteur
+  (`PROMPT_Y`), et **le même effet que l'année** : négatif du fond (papier ↔ encre, `colI`),
+  fantôme rouge, et le même mouvement (tilt, kick, snare — `computeTypoMotion(8)`, vague par
+  lettre de 35 ms). Il s'imprime par balayage au chargement (0,9 s) ; au tap il s'efface en
+  0,35 s, l'année s'imprime à partir de 0,30 s sur 1,0 s. Les masques acceptent jusqu'à
+  12 glyphes par calque (`mask.wgsl`, `motion: array<vec4f, 12>`).
 - **Typographie intégrée à la scène** (`print.wgsl`) — **masquée avant le play** (l'aperçu montre
   le prompt + le fond) puis révélée à l'intro par un **balayage haut → bas** (`sweepPos` dans `Params.extra2.y`,
   0,95 s, `status.sweep`). Rendu **sans aliasing et en négatif** :
@@ -169,7 +173,7 @@ sur la carte permet d'essayer un autre morceau.
   « corrections » précédentes donnaient une rotation à 180°). `?tilt=0.5,-0.5` + `?sim=1` vérifiés :
   `status.motion` suit tilt (tx ≈ 5,3 px) et le kick (ty −3 → −10 px) ; sur le morceau,
   `status.imp` montre des kicks (feature beat) et des snares (montées médiums/aigus) distincts ;
-  la bascule 2026 → 2027 part à ~4,0 s après le tap (délai d'intro 2 s en plus).
+  la bascule 2026 → 2027 part à ~4,7–5,2 s après le tap (délai d'intro 3 s).
 - Pas encore : test sur iPhone réel (Safari 26) — notamment la permission gyro et le coût de la
   passe masque par frame ; mesure de fps sur appareil (le headless bride rAF à ~15 i/s). Note : le morceau est sous copyright (Giegling) —
   crédit et lien sont dans la carte et ici ; pour une diffusion publique large, c'est à voir
