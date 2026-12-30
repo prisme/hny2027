@@ -55,6 +55,7 @@ const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
 const audio = createAudio()
+window.__hnyAudio = audio // debug (getters audio : state(), tempo(), info…)
 
 function banner(msg) {
   bannerEl.textContent = msg || ''
@@ -90,6 +91,7 @@ let trans = 0
 let transDur = 1.6
 let prevBar = 0
 let frozen = false
+const INTRO_DELAY = 2.0 // secondes de son avant de pouvoir basculer 2026 -> 2027
 let song = null // morceau de la carte (public/songs/index.json)
 // compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
 let digitWin = new Float32Array([0, 0, 0, 0])
@@ -320,15 +322,17 @@ function advanceState(f) {
   if (state === 'intro') {
     const tp = audio.tempo()
     const beat = f[4]
+    // on laisse le morceau s'installer : 2 s de plus avant de pouvoir basculer
+    const hold = 1.7 + INTRO_DELAY
     let fire = false
     if (tp.locked) {
-      // frontière de mesure après au moins ~1,5 s d'intro (la barre boucle)
-      if (tp.bar < prevBar - 0.5 && elapsed > 1.5) fire = true
-      if (elapsed > 9.0) fire = true // filet de sécurité
+      // frontière de mesure après l'intro (la barre boucle)
+      if (tp.bar < prevBar - 0.5 && elapsed > hold - 0.2) fire = true
+      if (elapsed > 9.0 + INTRO_DELAY) fire = true // filet de sécurité
     } else {
       // pas encore de tempo verrouillé : on part sur un temps fort (beat), sinon à l'horloge
-      if (beat > 0.6 && elapsed > 1.7) fire = true
-      else if (elapsed > 3.2) fire = true
+      if (beat > 0.6 && elapsed > hold) fire = true
+      else if (elapsed > 3.2 + INTRO_DELAY) fire = true
     }
     prevBar = tp.bar
     if (fire) beginTrans()
@@ -371,45 +375,56 @@ async function startSound() {
 /* ---------------------------------------------------------------- mouvement de la typo */
 const tilt = { x: 0, y: 0 }
 const gyro = { tx: 0, ty: 0, at: -1e9 }
-let bassEnv = 0
 const BEAT_N = 64
 const beatRing = new Float32Array(BEAT_N)
 const beatTime = new Float32Array(BEAT_N).fill(-1e9)
 let beatHead = 0
+const snareRing = new Float32Array(BEAT_N)
+const snareTime = new Float32Array(BEAT_N).fill(-1e9)
+let snareHead = 0
+let kickEnv = 0 // impulsion kick (feature beat du wasm)
+let snareEnv = 0 // impulsion snare (montée des médiums/aigus)
+let prevHi = 0
 
 function smooth01(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
 }
 
-// beat tel qu'il était il y a `delay` secondes (pour décaler le rebond de chaque chiffre)
-function beatDelayed(delay) {
+// valeur d'un anneau d'impulsions telle qu'elle était il y a `delay` secondes
+// (décale le mouvement de chaque chiffre : la vague se propage de gauche à droite)
+function ringLookup(ring, times, head, delay) {
   const want = animT - delay
   for (let k = 0; k < BEAT_N; k++) {
-    const i = (beatHead - k + BEAT_N) % BEAT_N
-    if (beatTime[i] <= want) return beatRing[i]
-    if (beatTime[i] < want - 1.5) break
+    const i = (head - k + BEAT_N) % BEAT_N
+    if (times[i] <= want) return ring[i]
+    if (times[i] < want - 1.5) break
   }
   return 0
 }
+const beatDelayed = (delay) => ringLookup(beatRing, beatTime, beatHead, delay)
+const snareDelayed = (delay) => ringLookup(snareRing, snareTime, snareHead, delay)
 
 // Transformations (px du masque 1024×1706, radians, échelle) : 4 glyphes.
-//   x = tilt (gyro/souris) ±9 px + boil lent ±1 px ; y = tilt ±6 px − rebond du beat 7 px (retard 35 ms/chiffre)
-//   rot = tilt 0.010 rad + boil 0.0013 rad ; échelle = 1 + 0.028·basse + 0.012·beat
-// Le tout est annulé pendant la transition (amp) pour une passation typo -> particules exacte.
+// La typo ne bouge QUE sur deux choses : le tilt (gyro/souris, parallaxe) et les transitoires
+// kick / snare — plus de boil continu ni de respiration de basse.
+//   x = tilt ±9 px + snare ±2,2 px (signe alterné par chiffre)
+//   y = tilt ±6 px − rebond kick 6,5 px (retard 35 ms par chiffre, vague gauche -> droite)
+//   rot = tilt 0.010 rad + snare 0.005 rad (alterné) ; échelle = 1 + 0.016·kick + 0.006·snare
+// Le dernier chiffre passe la main aux particules : son mouvement est annulé pendant la
+// transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1) ; le « 202 » bouge en continu.
 function computeTypoMotion() {
-  // le « 202 » est toujours imprimé : il bouge en continu (amp = 1).
-  // Le dernier chiffre est le seul à passer la main aux particules : son mouvement est annulé
-  // pendant la transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1).
   const ampDigit = Math.min(1, (1 - smooth01(0, 0.14, trans)) + smooth01(0.86, 1.0, trans))
   const out = new Float32Array(16)
   for (let i = 0; i < 4; i++) {
     const amp = i < 3 ? 1 : ampDigit
-    const b = beatDelayed(i * 0.035)
-    out[i * 4 + 0] = tilt.x * 9 * amp + 1.1 * Math.sin(animT * 0.55 + i * 2.1) * amp
-    out[i * 4 + 1] = tilt.y * 6 * amp - b * 7 * amp
-    out[i * 4 + 2] = tilt.x * 0.010 * amp + 0.0013 * Math.sin(animT * 0.75 + i * 1.37) * amp
-    out[i * 4 + 3] = (1 + 0.028 * bassEnv * amp) * (1 + 0.012 * b * amp)
+    const k = beatDelayed(i * 0.035)
+    const s = snareDelayed(i * 0.022)
+    const sign = i % 2 === 0 ? 1 : -1
+    out[i * 4 + 0] = tilt.x * 9 * amp + s * 2.2 * sign * amp
+    out[i * 4 + 1] = tilt.y * 6 * amp - k * 6.5 * amp
+    out[i * 4 + 2] = tilt.x * 0.010 * amp + s * 0.005 * sign * amp
+    out[i * 4 + 3] = 1 + k * 0.016 * amp + s * 0.006 * amp
   }
   return out
 }
@@ -437,9 +452,41 @@ function onOrient(e) {
   gyro.at = performance.now()
 }
 
+/* ---------------------------------------------------------------- pause / reprise */
+// Window blur (ou onglet/app caché) : la scène se met en pause — plus de rendu, audio suspendu.
+// Au retour : la boucle repart sans rattraper le temps perdu (lastNow recalé) et l'audio reprend.
+let paused = false
+let rafId = 0
+function pauseScene() {
+  if (paused) return
+  paused = true
+  if (rafId) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+  audio.suspend()
+  status.paused = true
+}
+function resumeScene() {
+  if (!paused) return
+  paused = false
+  status.paused = false
+  lastNow = performance.now()
+  if (!rafId) rafId = requestAnimationFrame(tick)
+  audio.resume()
+}
+window.addEventListener('blur', pauseScene)
+window.addEventListener('focus', resumeScene)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseScene()
+  else resumeScene()
+})
+
 /* ---------------------------------------------------------------- boucle */
 function tick(now) {
-  requestAnimationFrame(tick)
+  rafId = 0
+  if (paused) return
+  rafId = requestAnimationFrame(tick)
   const dt = Math.min(0.1, Math.max(0.001, (now - lastNow) / 1000))
   lastNow = now
   animT += dt
@@ -483,12 +530,20 @@ function tick(now) {
     tilt.y += (ttY - tilt.y) * Math.min(1, dt * 6)
     status.tilt = [+tilt.x.toFixed(3), +tilt.y.toFixed(3), gyroOn]
 
-    // enveloppes pour la typo : basse lissée, historique du beat (vague par chiffre)
-    const bassNow = Math.min(1, f[1])
-    bassEnv += (bassNow - bassEnv) * (1 - Math.exp(-dt * (bassNow > bassEnv ? 18 : 6)))
+    // transitoires pour la typo : kick = feature beat du wasm ; snare = montée des médiums/aigus
+    const hi = f[2] + f[3]
+    const hiRise = hi - prevHi
+    prevHi = hi
+    kickEnv = Math.max(kickEnv * Math.exp(-dt * 14), f[4] > 0.5 ? Math.min(1, f[4]) : 0)
+    snareEnv = Math.max(snareEnv * Math.exp(-dt * 22), hiRise > 0.085 ? Math.min(1, hiRise * 3.5) : 0)
+    status.imp = [+kickEnv.toFixed(2), +snareEnv.toFixed(2)]
+    status.actx = audio.state()
     beatHead = (beatHead + 1) % BEAT_N
     beatRing[beatHead] = Math.min(1.5, f[4])
     beatTime[beatHead] = animT
+    snareHead = (snareHead + 1) % BEAT_N
+    snareRing[snareHead] = snareEnv
+    snareTime[snareHead] = animT
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
     const motHead = new Float32Array(16)
@@ -759,7 +814,7 @@ async function boot() {
   }
 
   lastNow = performance.now()
-  requestAnimationFrame(tick)
+  rafId = requestAnimationFrame(tick)
 }
 
 /* ---------------------------------------------------------------- entrées */

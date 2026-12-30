@@ -59,19 +59,27 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission
   `DeviceOrientationEvent.requestPermission()` demandée dans le tap, repli pointeur si refusée) ou
-  **souris/pointeur** sur desktop — lisse le champ d'encre (via `pointer`) et fait bouger la typo :
-  - **parallaxe** : tilt ±9 px / ±6 px et ±0,010 rad (0,57°) sur les glyphes ;
-  - **respiration** sur la basse : échelle 1 → 1,028 (enveloppe attaque 18 / retombée 6) ;
-  - **rebond par chiffre** : chaque kick fait sauter le chiffre de 7 px (masque) avec un retard de
-    35 ms par chiffre (vague 2-0-2-7) — historique du beat en anneau, `beatDelayed()` ;
-  - **boil** : ±1,1 px et ±0,0013 rad par glyphe, sinusoïdes lentes déphasées (l'affiche vit sans son).
+  **souris/pointeur** sur desktop — lisse le champ d'encre (via `pointer`) et fait bouger la typo.
+  La typo ne bouge qu'à deux choses : le **tilt** (parallaxe ±9 px / ±6 px, ±0,010 rad) et les
+  **transitoires** — plus de boil continu ni de respiration de basse :
+  - **kick** (feature `beat` du wasm) : chaque chiffre saute de 6,5 px (masque) avec 35 ms de
+    retard par chiffre (vague 2‑0‑2‑7) et gonfle de 1,6 % ;
+  - **snare** (montée des médiums/aigus, seuil 0,085) : petite secousse latérale ±2,2 px et
+    ±0,005 rad, signe alterné par chiffre, retard 22 ms par chiffre.
+  Historique en anneaux (`ringLookup`, `beatDelayed`, `snareDelayed`), impulsions exposées dans
+  `status.imp = [kick, snare]`.
   Mécanique : `mask.wgsl` porte une transformation par glyphe (translation, rotation, échelle autour
   du centre du bloc) et **les masques sont ré-échantillonnés à chaque frame** depuis l'atlas SDF
-  (bords nets, trame de 2 px fixe → les points se ré-répartissent au lieu de glisser). L'amplitude
-  est annulée pendant la transition (`amp` 1 → 0 sur `trans` 0..0.14, retour 0.86..1) et le semis
-  des particules (`seed`) est relancé au début de la transition, sur les masques tels qu'affichés :
-  la passation typo → particules reste exacte. La réserve du fond est dilatée à ±12 texels pour
-  garder la marge du mouvement.
+  (bords nets, trame de 2 px fixe → les points se ré-répartissent au lieu de glisser). Le « 202 »
+  bouge en continu ; le dernier chiffre (qui passe la main aux particules) voit son mouvement
+  annulé pendant la transition. La réserve du fond est dilatée à ±12 texels pour garder la marge
+  du mouvement.
+- **Pause** : `window blur` (ou onglet/app caché via `visibilitychange`) met la scène en pause —
+  boucle rAF annulée (`paused`, plus de rendu) et contexte audio suspendu
+  (`audio.suspend()`/`audio.resume()`) ; au retour, `lastNow` est recalé (pas de rattrapage), la
+  boucle repart et l'audio reprend. Sur iOS, si la reprise sans geste est refusée, le prochain
+  toucher relance le contexte. Vérifié : blur → `ctx.state = suspended`, `frames` figé ; focus →
+  `running`, `frames` repart.
 - **Crédit** : pied de carte `musique · Leafar Legov — Alone · Giegling.net` (lien) au-dessus du
   lien `theshaders.fr`.
 
@@ -137,8 +145,9 @@ La boucle de démo intégrée (122 bpm) reste le secours si le fichier ne se cha
 - Orientation des glyphes ultra-text tranchée objectivement : 4 combinaisons u/v rendues puis
   comparées à un rendu DOM Anton de référence → `u` croissant, `v` de v0 vers v1 (les deux
   « corrections » précédentes donnaient une rotation à 180°). `?tilt=0.5,-0.5` + `?sim=1` vérifiés :
-  `status.motion` suit tilt (tx ≈ 5,3 px), la basse (échelle 1,014 → 1,029) et le beat
-  (ty −3 → −10 px).
+  `status.motion` suit tilt (tx ≈ 5,3 px) et le kick (ty −3 → −10 px) ; sur le morceau,
+  `status.imp` montre des kicks (feature beat) et des snares (montées médiums/aigus) distincts ;
+  la bascule 2026 → 2027 part à ~4,0 s après le tap (délai d'intro 2 s en plus).
 - Pas encore : test sur iPhone réel (Safari 26) — notamment la permission gyro et le coût de la
   passe masque par frame ; mesure de fps sur appareil (le headless bride rAF à ~15 i/s). Note : le morceau est sous copyright (Giegling) —
   crédit et lien sont dans la carte et ici ; pour une diffusion publique large, c'est à voir

@@ -383,13 +383,41 @@ export function createAudio() {
     return feats
   }
 
+  // Pause de la scène (window blur / onglet caché) : le contexte audio est suspendu aussi.
+  function suspend() {
+    try {
+      if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {})
+    } catch (err) {
+      console.warn(err)
+    }
+  }
+  function resume() {
+    const ctx = audio.ctx
+    if (!ctx || ctx.state === 'running') return
+    try {
+      ctx.resume().catch(() => {})
+    } catch (err) {
+      console.warn(err)
+    }
+    // iOS : si la reprise est refusée sans geste, on reprend au prochain toucher
+    setTimeout(() => {
+      if (ctx.state !== 'running') {
+        const once = () => ctx.resume().catch(() => {})
+        window.addEventListener('pointerdown', once, { once: true, capture: true })
+      }
+    }, 200)
+  }
+
   return {
     init,
     ensureAudio,
+    suspend,
+    resume,
     startDemo,
     playFile,
     playUrl,
     stop: stopSource,
+    state: () => (audio.ctx ? audio.ctx.state : 'none'),
     frame,
     info,
     audio,
