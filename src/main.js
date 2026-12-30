@@ -365,12 +365,10 @@ async function startSound() {
     banner('Son indisponible : ' + ((err && err.message) || err))
     return
   }
-  openBtn.classList.add('gone')
-  setTimeout(() => {
-    openBtn.hidden = true
-  }, 460)
   prevBar = audio.tempo().bar
   setState('intro')
+  setBtnMode('playing')
+  veilBtn() // pendant la lecture le bouton s'efface (opacité 0) ; un tap sur la scène le révèle
 }
 
 /* ---------------------------------------------------------------- mouvement de la typo */
@@ -460,30 +458,79 @@ function onOrient(e) {
 // Au retour : la boucle repart sans rattraper le temps perdu (lastNow recalé) et l'audio reprend.
 let paused = false
 let rafId = 0
-function pauseScene() {
-  if (paused) return
-  paused = true
-  if (rafId) {
-    cancelAnimationFrame(rafId)
-    rafId = 0
+let userPaused = false // pause demandée par le bouton play/pause
+let blurredOut = false // fenêtre sans focus / onglet caché
+function setPaused(p) {
+  if (p === paused) return
+  paused = p
+  status.paused = p
+  if (p) {
+    if (rafId) {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    audio.suspend()
+  } else {
+    lastNow = performance.now()
+    if (!rafId) rafId = requestAnimationFrame(tick)
+    audio.resume()
   }
-  audio.suspend()
-  status.paused = true
 }
-function resumeScene() {
-  if (!paused) return
-  paused = false
-  status.paused = false
-  lastNow = performance.now()
-  if (!rafId) rafId = requestAnimationFrame(tick)
-  audio.resume()
+function syncPaused() {
+  setPaused(userPaused || blurredOut)
 }
-window.addEventListener('blur', pauseScene)
-window.addEventListener('focus', resumeScene)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pauseScene()
-  else resumeScene()
+window.addEventListener('blur', () => {
+  blurredOut = true
+  syncPaused()
 })
+window.addEventListener('focus', () => {
+  blurredOut = false
+  syncPaused()
+})
+document.addEventListener('visibilitychange', () => {
+  blurredOut = document.hidden
+  syncPaused()
+})
+
+/* ---------------------------------------------------------------- bouton play/pause + révélation */
+const openLabel = openBtn.querySelector('.label')
+let veiled = false
+let veilTimer = 0
+function setBtnMode(mode) {
+  // 'prompt' (avant le premier tap) | 'playing' | 'paused'
+  openLabel.textContent = mode === 'playing' ? 'pause' : 'play'
+  openBtn.classList.toggle('paused', mode === 'paused')
+  openBtn.setAttribute('aria-label', mode === 'playing' ? 'Mettre le son en pause' : 'Lancer le son')
+}
+function veilBtn() {
+  clearTimeout(veilTimer)
+  veilTimer = 0
+  veiled = true
+  openBtn.classList.add('veil')
+}
+function revealBtn(autoHide = true) {
+  clearTimeout(veilTimer)
+  veilTimer = 0
+  veiled = false
+  openBtn.classList.remove('veil')
+  if (autoHide && !userPaused && state !== 'idle') {
+    veilTimer = setTimeout(() => {
+      if (!userPaused && !paused) veilBtn()
+    }, 2600)
+  }
+}
+function togglePlayPause() {
+  userPaused = !userPaused
+  status.userPaused = userPaused
+  if (userPaused) {
+    setBtnMode('paused')
+    revealBtn(false) // en pause le bouton reste visible
+  } else {
+    setBtnMode('playing')
+    revealBtn(true) // reprise : il se ré-efface après 2,6 s
+  }
+  syncPaused()
+}
 
 /* ---------------------------------------------------------------- boucle */
 function tick(now) {
@@ -826,9 +873,23 @@ async function boot() {
 }
 
 /* ---------------------------------------------------------------- entrées */
-openBtn.addEventListener('click', () => {
-  initGyro() // permission iOS : doit être demandée dans le geste
-  startSound()
+openBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  if (state === 'idle') {
+    initGyro() // permission iOS : doit être demandée dans le geste
+    startSound()
+  } else {
+    togglePlayPause()
+  }
+})
+// tap sur la scène (hors bouton et liens) : révèle le bouton s'il est masqué, sinon le masque
+const cardEl = document.getElementById('card') || document.body
+cardEl.addEventListener('click', (e) => {
+  if (state === 'idle') return
+  const t = e.target
+  if (t && t.closest && (t.closest('#open') || t.closest('a'))) return
+  if (veiled) revealBtn(true)
+  else if (!userPaused) veilBtn()
 })
 
 window.addEventListener('pointermove', (e) => {

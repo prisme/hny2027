@@ -73,12 +73,16 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   bouge en continu ; le dernier chiffre (qui passe la main aux particules) voit son mouvement
   annulé pendant la transition. La réserve du fond est dilatée à ±12 texels pour garder la marge
   du mouvement.
-- **Pause** : `window blur` (ou onglet/app caché via `visibilitychange`) met la scène en pause —
-  boucle rAF annulée (`paused`, plus de rendu) et contexte audio suspendu
-  (`audio.suspend()`/`audio.resume()`) ; au retour, `lastNow` est recalé (pas de rattrapage), la
-  boucle repart et l'audio reprend. Sur iOS, si la reprise sans geste est refusée, le prochain
-  toucher relance le contexte. Vérifié : blur → `ctx.state = suspended`, `frames` figé ; focus →
-  `running`, `frames` repart.
+- **Pause / lecture** : deux causes indépendantes — le bouton **play/pause** (`userPaused`) et le
+  `window blur`/onglet caché (`blurredOut`) ; `setPaused(userPaused || blurredOut)` coupe la boucle
+  rAF, gèle `animT` et suspend le contexte audio (`audio.suspend()`/`resume()`). Au retour (focus
+  ou reprise) : `lastNow` recalé, audio repris (sur iOS, si la reprise sans geste est refusée, le
+  prochain toucher relance le contexte).
+- **Bouton play/pause** : pastille « play » avant le premier tap ; en lecture elle devient
+  « pause » et s'efface (classe `.veil`, opacité 0, `pointer-events: none`) ; **un tap sur la
+  scène** (hors bouton et liens) la révèle — elle se remasque seule après 2,6 s ; un tap sur le
+  bouton met en pause la scène entière (rendu + audio gelés, bouton « play » visible, barres
+  figées, `.paused`) ; re-tap = reprise (l'audio repart exactement où il s'était arrêté).
 - **Crédit** : pied de carte `musique · Leafar Legov — Alone · Giegling.net` (lien) au-dessus du
   lien `theshaders.fr`.
 
