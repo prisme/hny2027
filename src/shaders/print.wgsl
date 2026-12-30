@@ -30,7 +30,7 @@ struct Params {
   cink: vec4f,   // encre principale
   cpaper: vec4f, // papier
   extra: vec4f,  // fenêtre du dernier chiffre (px du masque)
-  extra2: vec4f, // x > 0.5 : typo sans aliasing (contraste avec le fond tramé)
+  extra2: vec4f, // y = balayage de révélation de la typo (x : réservé)
 };
 
 @group(0) @binding(0) var<uniform> fr: Frame;
@@ -109,54 +109,40 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let rr = 0.06 + 0.66 * phase;
   let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock);
 
-  // ---- typographie : masques 2026 / 2027
-  let mt = clamp(vec2i(floor(uvc * vec2f(MASKW, MASKH))), vec2i(0), vec2i(1023, 1705));
-  let head = textureLoad(maskHead, mt, 0).r;
-  let d6 = textureLoad(mask6, mt, 0).r;
-  let d7 = textureLoad(mask7, mt, 0).r;
-  // compteur mécanique : le « 202 » reste imprimé ; le 6 s'efface quand ses points décollent,
-  // le 7 se réimprime quand ils se posent (les points roulent dans la fenêtre du chiffre)
-  // bascule NETTE : le 6 imprimé cède la place aux points (mêmes cellules, semis pris sur le
-  // masque au repos), puis les points posés en 7 rendent la main au 7 imprimé. Pas de fondu tramé.
-  let w6 = 1.0 - step(0.075, trans);
-  let w7 = step(0.945, trans);
-  let covText = max(head, max(d6 * w6, d7 * w7));
-
-  // révélation de la typo : balayage haut -> bas (sweepPos < 0 : rien du tout — aperçu avant le play)
+  // ---- typographie : « 202 » + dernier chiffre = compteur mécanique, tout en AA et en NÉGATIF
+  // (papier <-> encre, demi-teinte conservée, rouge inchangé). Les glyphes du dernier chiffre
+  // roulent DANS l'ouverture du compteur (case du chiffre) : le mouvement est porté par les
+  // masques (computeTypoMotion), coupé net par l'ouverture — aucun cadre, aucune réserve : la
+  // typo est une découpe dans l'impression et le fond passe partout.
   let sweepPos = pr.extra2.y;
   let sweep = smoothstep(0.0, 0.16, sweepPos - uvc.y);
+  let uvp = pos.xy / res;
+  let w = pr.extra; // ouverture du compteur, px du masque
+  let mv = uvp * vec2f(MASKW, MASKH);
+  let ap = smoothstep(w.x, w.x + 1.5, mv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, mv.x))
+    * smoothstep(w.y, w.y + 1.5, mv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, mv.y));
+  let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r;
+  let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r * ap;
+  let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r * ap;
+  let covAA = max(headA, max(d6A, d7A));
+  let tA = smoothstep(0.30, 0.70, covAA) * sweep;
+  // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
+  let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
+  let gmv = guv * vec2f(MASKW, MASKH);
+  let apG = smoothstep(w.x, w.x + 1.5, gmv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, gmv.x))
+    * smoothstep(w.y, w.y + 1.5, gmv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, gmv.y));
+  let gA = smoothstep(0.30, 0.70, max(
+    textureSampleLevel(maskHead, maskSmp, guv, 0.0).r,
+    max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r, textureSampleLevel(mask7, maskSmp, guv, 0.0).r) * apG
+  )) * sweep * 0.85;
 
-  // zone calme autour de l'année : réserve des glyphes (R tête, G dernier chiffre) ; pendant le
-  // roulis la réserve du chiffre laisse place à un HALO FEUTRÉ autour de la case du compteur
-  // (plus de rectangle net : fondu sur ~30 px du masque)
-  let muv = uvc * vec2f(MASKW, MASKH);
-  let w = pr.extra;
-  let ex = min(min(muv.x - (w.x - 20.0), (w.z + 20.0) - muv.x), min(muv.y - (w.y - 20.0), (w.w + 20.0) - muv.y));
-  let halo = smoothstep(0.0, 30.0, ex);
-  let winMix = smoothstep(0.06, 0.10, trans) * (1.0 - smoothstep(0.93, 0.97, trans));
-  let resTex = textureLoad(maskRes, mt, 0);
-  // en typo AA (négatif), le fond n'est PAS épargné autour des lettres : il passe dessous et
-  // c'est son négatif qui s'affiche dans la lettre. Seule l'ouverture du compteur reste calme.
-  let tyAA = pr.extra2.x > 0.5;
-  let resGlyph = max(resTex.r, resTex.g * (1.0 - winMix));
-  let reserve = select(max(resGlyph, halo * winMix), halo * winMix, tyAA) * sweep;
-
-  var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * level + 0.55 * ring + 0.07 * energy);
-  covInk = covInk * (1.0 - 0.96 * reserve);
+  // ---- champ d'encre abstrait (le fond passe partout : pas de réserve)
+  let lvl = clamp(pr.level, 0.0, 1.0);
+  var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * lvl + 0.55 * ring + 0.07 * energy);
   covInk = clamp(covInk * (0.45 + 0.55 * pr.gain), 0.0, 1.0);
-
-  // accents rouges : deuxième champ, gaté par les aigus et le beat
   let f2 = fbm(flow * 2.2 + vec2f(w1 * 1.4 - tt * 0.30, w2 * 1.2 + 0.9), 4);
   let n02 = clamp(0.5 + 0.8 * f2, 0.0, 1.0);
-  var covHot = smoothstep(0.69, 0.89, n02 + 0.20 * treb + 0.10 * pulse * lock + 0.06 * mid);
-  covHot = covHot * (1.0 - 0.97 * reserve);
-
-  // fantôme rouge de la typo, décalé de deux pas (façon sérigraphie)
-  let mts = clamp(mt + vec2i(2, 2), vec2i(0), vec2i(1023, 1705));
-  let gh = textureLoad(maskHead, mts, 0).r;
-  let g6 = textureLoad(mask6, mts, 0).r;
-  let g7 = textureLoad(mask7, mts, 0).r;
-  let covGhost = max(gh, max(g6 * w6, g7 * w7)) * 0.6;
+  let covHot = smoothstep(0.69, 0.89, n02 + 0.20 * treb + 0.10 * pulse * lock + 0.06 * mid);
 
   // ---- impression : encres plates + tramage ordonné
   let shade = mix(pr.cpaper.rgb, pr.cink.rgb, 0.42);
@@ -165,51 +151,38 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   col = lay(col, pr.cink.rgb, ink(covInk, by));
   col = lay(col, pr.chot.rgb, ink(covHot, by));
 
-  // ---- typographie : deux rendus, tous deux révélés par le balayage (`sweep`)
-  //  * AA (défaut) : glyphes échantillonnés au pixel (SDF bilinéaire + couverture lissée) et
-  //    NÉGATIF de la scène à l'intérieur : le papier devient encre, l'encre devient papier, le
-  //    rouge reste rouge — la typo est une découpe dans l'impression, pas un calque posé dessus.
-  //  * tramé (?typo=dither) : mêmes points de trame que le fond.
-  if (tyAA) {
-    let uvp = pos.xy / res;
-    let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r;
-    let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r;
-    let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r;
-    let covAA = max(headA, max(d6A * w6, d7A * w7));
-    let tA = smoothstep(0.30, 0.70, covAA) * sweep;
-    // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
-    let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
-    let gA = smoothstep(0.30, 0.70, max(
-      textureSampleLevel(maskHead, maskSmp, guv, 0.0).r,
-      max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r * w6, textureSampleLevel(mask7, maskSmp, guv, 0.0).r * w7)
-    )) * sweep * 0.85;
-    // négatif : papier -> encre, encre -> papier, demi-teinte conservée, rouge inchangé
-    var colI = pr.cink.rgb;
-    colI = lay(colI, shade, ink(covInk * 0.5, ig));
-    colI = lay(colI, pr.cpaper.rgb, ink(covInk, by));
-    colI = lay(colI, pr.chot.rgb, ink(covHot, by));
-    col = lay(col, pr.chot.rgb, gA);
-    col = mix(col, colI, tA);
-  } else {
-    col = lay(col, pr.chot.rgb, ink(covGhost * sweep, by));
-    col = lay(col, pr.cink.rgb, ink(covText * sweep, by));
-  }
+  // négatif de la scène : papier <-> encre, demi-teinte conservée, rouge inchangé
+  var colI = pr.cink.rgb;
+  colI = lay(colI, shade, ink(covInk * 0.5, ig));
+  colI = lay(colI, pr.cpaper.rgb, ink(covInk, by));
+  colI = lay(colI, pr.chot.rgb, ink(covHot, by));
 
-  // ---- particules (pré-multipliées) par-dessus
+  // typo : fantôme rouge sous la lettre, puis découpe négative
+  col = lay(col, pr.chot.rgb, gA);
+  col = mix(col, colI, tA);
+
+  // ---- poussière d'encre du compteur : les points suivent le roulis des chiffres (retard + fondu)
   let pt2 = vec2i(clamp(vec2i(center), vec2i(0), vec2i(i32(res.x) - 1, i32(res.y) - 1)));
   let pc = textureLoad(partTex, pt2, 0);
   let pm = clamp(pr.partMix, 0.0, 1.0);
-  col = col * (1.0 - pc.a * pm) + pc.rgb * pm;
+  let pInk = clamp(pc.r, 0.0, 1.0) * pm;
+  let pRed = clamp(pc.g, 0.0, 1.0) * pm;
+  col = mix(col, pr.cink.rgb, pInk);
+  col = mix(col, pr.chot.rgb, pRed);
 
   if (pr.pad1 > 2.5) {
-    // debug : couche des particules seule (alpha en gris, encre en couleur)
-    return vec4f(pc.rgb + vec3f(pc.a * 0.55) * (1.0 - clamp(pc.rgb, vec3f(0.0), vec3f(1.0))), 1.0);
+    // debug : couche des particules seule (R = encre, G = accent)
+    return vec4f(0.15 + 0.85 * pc.r, 0.15 + 0.85 * pc.g, 0.15, 1.0);
   }
   if (pr.pad1 > 1.5) {
     return vec4f(pr.cink.rgb, 1.0); // debug couleurs : cink
   }
   if (pr.pad1 > 0.5) {
-    return vec4f(covText, reserve, covGhost, 1.0); // debug : R = texte, G = réserve, B = fantôme
+    // debug : R = couverture typo (trame, pour mémoire), G = réserve héritée, B = fantôme AA
+    let mtD = clamp(vec2i(floor(uvc * vec2f(MASKW, MASKH))), vec2i(0), vec2i(1023, 1705));
+    let covT = max(textureLoad(maskHead, mtD, 0).r, max(textureLoad(mask6, mtD, 0).r, textureLoad(mask7, mtD, 0).r) * ap);
+    let resT = textureLoad(maskRes, mtD, 0);
+    return vec4f(covT, resT.g, gA, 1.0);
   }
   // ---- papier : vignette douce + grain
   let vg = 1.0 - 0.14 * smoothstep(0.50, 1.00, length(q));

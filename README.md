@@ -37,20 +37,15 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
-- **Typographie intégrée à la scène** (`print.wgsl`, `Params.extra2`) — **masquée avant le play**
-  (aperçu = fond + bouton seulement, ni typo ni silhouette) puis révélée à l'intro par un
-  **balayage haut → bas** (`sweepPos` dans `extra2.y`, animé sur 0,95 s ; `status.sweep`) qui
-  s'applique aussi à la réserve et au fantôme. Rendu par défaut **sans aliasing et en négatif** :
+- **Typographie intégrée à la scène** (`print.wgsl`) — **masquée avant le play** (aperçu = fond +
+  bouton) puis révélée à l'intro par un **balayage haut → bas** (`sweepPos` dans `Params.extra2.y`,
+  0,95 s, `status.sweep`). Rendu **sans aliasing et en négatif** :
   - glyphes échantillonnés au pixel depuis l'atlas SDF (`textureSampleLevel` bilinéaire +
     `smoothstep(0.30, 0.70)`), encre pleine, bords lissés ;
-  - **négatif dans la lettre** : papier ↔ encre (la demi-teinte reste demi-teinte, le rouge reste
-    rouge) — la typo est une découpe dans l'impression, pas un calque posé dessus ;
-  - **plus de réserve autour des lettres en mode AA** : le fond tramé passe dessous et c'est son
-    négatif qui s'affiche dans le glyphe (seule l'ouverture du compteur reste calme pendant le
-    roulis) ;
-  - fantôme rouge AA décalé de 2 px du masque (façon sérigraphie).
-  `?typo=dither` rend à nouveau les quatre chiffres en trame (mêmes points que le fond, réserve
-  des glyphes active) — l'ancien rendu.
+  - **négatif dans la lettre** : papier ↔ encre (demi-teinte conservée, rouge inchangé) ;
+  - **aucune réserve, aucun fond réservé** : le champ tramé passe sous la typo — c'est son négatif
+    qui s'affiche dans le glyphe (pas de masque, pas de cadre) ;
+  - fantôme rouge AA décalé de 2 px du masque.
 - **Passe d'impression** (`print.wgsl`) : champ d'encre abstrait (fbm à domaine déformé, anneau de
   beat, accents rouges), **tramage ordonné 2 px CSS** (`bayer8` + `ign`), trois encres plates,
   fantôme rouge décalé façon sérigraphie, grain + vignette. Thème clair `#f4ede4` / `#0a0a0a` /
@@ -68,6 +63,18 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   (`smoothstep` sur ~30 px du masque, `winMix` 0,06→0,10 / 0,93→0,97) et la découpe des points à
   la fenêtre est **feutrée** sur ~2,5 cellules (`dots.wgsl`). Capacité 300 000 particules (2 par
   cellule : kind 0 = point du 6, kind 1 = point du 7).
+- **Transition — compteur mécanique** : trois masques de typo dans le même repère — `head`
+  (« 202 »), `6`, `7`. **Ce sont les glyphes imprimés (négatifs AA) qui roulent** : à `trans`
+  0,075 → 0,915, le masque du 6 est décalé vers le haut d'une hauteur de chiffre (`rollH` ≈ 0,29 UV
+  = `rollH·MASK_H` px du masque) pendant que celui du 7 entre par le bas (`computeTypoMotion` +
+  `encodeMasks`), et l'**ouverture du compteur** (`Params.extra`, case du chiffre, bords AA 1,5 px)
+  coupe net dans `print.wgsl` — l'ouverture est exactement la boîte du chiffre, donc rien ne
+  dépasse et rien ne se voit : pas de fenêtre, pas de masque, pas de réserve. Les **points**
+  deviennent une **poussière d'encre** : `seed.wgsl` sème 2 particules par cellule (points du 6 et
+  du 7, pris sur les masques au repos — la frame de semis est rendue sans roulis), `update.wgsl`
+  les fait suivre le même roulis avec un retard par particule (`lag` 30–80 ms) et un fondu
+  (`sin(π·t)` × 0,85), léger tourbillon (basse/beat) ; `dots.wgsl` coupe à l'ouverture (fondu
+  2,5 cellules) et sort deux couvertures (encre / accent) que `print.wgsl` compose.
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
 - **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission
@@ -146,8 +153,6 @@ sur la carte permet d'essayer un autre morceau.
 - `?debug=mask` (R = texte, G = réserve, B = fantôme), `?debug=parts` (couche des particules seule)
   ou `?debug=colors` : sortie shader brute.
 - `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
-- `?typo=dither` : revient à la typo tramée (par défaut : « 202 » sans aliasing, dernier chiffre et
-  fond tramés).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
 

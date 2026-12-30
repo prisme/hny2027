@@ -49,7 +49,9 @@ fn shader_fs(in: VOut) -> @location(0) vec4f {
   if (edge <= 0.0) {
     return vec4f(0.0);
   }
-  let c = select(du.cink.rgb, du.chot.rgb, in.cls > 0.5);
   let a = clamp(in.alpha, 0.0, 1.0) * edge;
-  return vec4f(c * a, a);
+  let hot = select(0.0, 1.0, in.cls > 0.5);
+  // r = couverture encre, g = couverture accent rouge ; c'est la passe d'impression qui décide :
+  // points d'encre pleins (mode tramé) ou inversion de la scène (mode AA, négatif) + rouge.
+  return vec4f(a * (1.0 - hot), a * hot, 0.0, 1.0);
 }

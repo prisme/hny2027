@@ -51,7 +51,6 @@ const qs = new URLSearchParams(location.search)
 const DEBUG_STATE = qs.get('debugState') // 'hold' | 'trans' : fige l'état pour les captures
 const DEBUG_P = Math.min(1, Math.max(0, parseFloat(qs.get('p') ?? '0.5')))
 const SIM = qs.get('sim') === '1'
-const TYPO_DITHER = qs.get('typo') === 'dither' // défaut : typo sans aliasing (contraste avec le fond tramé)
 const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
@@ -601,9 +600,25 @@ function tick(now) {
     const motHead = new Float32Array(16)
     motHead.set(motion.subarray(0, 12), 0)
     motHead.set([0, 0, 0, 1], 12)
-    const motDigit = new Float32Array(16)
-    motDigit.set(motion.subarray(12, 16), 0)
-    motDigit.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
+    // compteur mécanique : les glyphes du 6 et du 7 roulent dans l'ouverture (masques décalés
+    // verticalement : le 6 sort par le haut, le 7 entre par le bas). Au moment du semis, les
+    // masques sont rendus SANS roulis pour que les points soient semés sur les glyphes au repos.
+    if (trans > 0.07 && !transSeeded) {
+      seedNeeded = true
+      transSeeded = true
+    }
+    const seeding = seedNeeded
+    const rollT = Math.min(1, Math.max(0, (trans - 0.075) / 0.84))
+    const rollE = rollT * rollT * (3 - 2 * rollT)
+    const rollPx = rollH * MASK_H
+    const mot6 = new Float32Array(16)
+    mot6.set(motion.subarray(12, 16), 0)
+    mot6.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
+    if (!seeding) mot6[1] += -rollE * rollPx
+    const mot7 = new Float32Array(16)
+    mot7.set(motion.subarray(12, 16), 0)
+    mot7.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
+    if (!seeding) mot7[1] += (1 - rollE) * rollPx
 
     // ---- uniformes
     const useTilt = gyroOn || !!TILT_DEBUG
@@ -621,19 +636,19 @@ function tick(now) {
       f[0], f[1], f[2], f[3], f[4], f[5], f[6],
       tp.tempo, tp.phase, tp.bar,
       trans, 1.0, 0.0, W / H,
-      trans > 0.075 && trans < 0.945 ? 1.0 : 0.0, // particules visibles seulement entre les deux bascules nettes
+      trans > 0.07 && trans < 0.999 ? 1.0 : 0.0, // poussière du compteur pendant le roulis
       DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : DEBUG_MASK === 'parts' ? 3 : 0,
     ], 0)
     paramData.set([...toF(th.hot), 0], 16)
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
     paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
-    paramData.set([TYPO_DITHER ? 0 : 1, sweepPos, 0, 0], 32) // extra2 : x = typo AA, y = balayage de révélation
+    paramData.set([1, sweepPos, 0, 0], 32) // extra2.y = balayage de révélation de la typo
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
     const groups = Math.ceil(count / 64)
-    const showing = trans > 0.075 && trans < 0.945
+    const showing = trans > 0.07 && trans < 0.999
 
     if (showing) {
       updateData.set([cols, rows, cellPx, W / H], 0)
@@ -646,13 +661,8 @@ function tick(now) {
     const enc = device.createCommandEncoder()
 
     // masques ré-échantillonnés à chaque frame (mouvement de la typo)
-    encodeMasks(enc, { head: motHead, d6: motDigit, d7: motDigit })
+    encodeMasks(enc, { head: motHead, d6: mot6, d7: mot7 })
 
-    // semis au moment où les points prennent la main : le chiffre est revenu au repos
-    if (trans > 0.07 && !transSeeded) {
-      seedNeeded = true
-      transSeeded = true
-    }
     if (seedNeeded) {
       seedNeeded = false
       const cp = enc.beginComputePass()
