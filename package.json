@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5199",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 5199"
+    "preview": "vite preview --host 127.0.0.1 --port 5199",
+    "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource/anton": "^6.0.2",
     "ultra-text": "^1.7.0"
   },
   "devDependencies": {
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
   }
 }

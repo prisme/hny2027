@@ -1,4 +1,4 @@
-# hny2027
+# hny2027 — https://hny2027.jeremy-saintprix.workers.dev
 
 Carte de vœux WebGPU, mobile d'abord : « 2026 » puis « 2027 » en très gros caractères imprimés
 (tramage + encres plates) par-dessus un shader d'encre abstrait réactif au son. Un tap lance le
@@ -9,15 +9,20 @@ en « 2027 ».
 | :---: | :---: | :---: | :---: |
 | ![2026 clair](docs/readme-light-2026.png) | ![2026 sombre](docs/readme-dark-2026.png) | ![transition](docs/readme-transition.png) | ![2027](docs/readme-light-2027.png) |
 
-## Lancer
+## Lancer / déployer
 
 ```sh
 npm install
 npm run dev          # http://127.0.0.1:5199
 npm run build        # dist/ (statique)
+npm run deploy       # vite build && wrangler deploy  ->  https://hny2027.jeremy-saintprix.workers.dev
 ```
 
 Chrome/Edge 113+, Safari 26+ (iOS 26), Firefox 141+ — WebGPU requis.
+Cloudflare Workers static assets (`wrangler.jsonc`, dossier `./dist`) ; en-têtes de cache dans
+`public/_headers` (HTML/JSON en `no-cache`, `/assets/*` immuables, `.wasm` 1 h, `.m4a` 24 h).
+Piège du premier déploiement : quelques fichiers peuvent répondre 404 (corps 17 octets) une
+quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
 
 ## Ce qu'il y a dedans
 
