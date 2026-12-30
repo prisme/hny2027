@@ -37,8 +37,13 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
-- **Typographie intégrée à la scène** (`print.wgsl`) — **masquée avant le play** (aperçu = fond +
-  bouton) puis révélée à l'intro par un **balayage haut → bas** (`sweepPos` dans `Params.extra2.y`,
+- **Prompt avant le play** : à la place de l'année, un troisième texte capturé par ultra-text —
+  **« Believe »** par défaut (titre du morceau + mot de nouvel an ; `?prompt=Texte` pour essayer
+  une autre accroche). Même rendu négatif AA ; il s'imprime par balayage au chargement (0,9 s),
+  s'efface au tap (0,28 s), puis l'année s'imprime (balayage décalé de 0,22 s). Les masques
+  acceptent jusqu'à 12 glyphes par calque (`mask.wgsl`, `motion: array<vec4f, 12>`).
+- **Typographie intégrée à la scène** (`print.wgsl`) — **masquée avant le play** (l'aperçu montre
+  le prompt + le fond) puis révélée à l'intro par un **balayage haut → bas** (`sweepPos` dans `Params.extra2.y`,
   0,95 s, `status.sweep`). Rendu **sans aliasing et en négatif** :
   - glyphes échantillonnés au pixel depuis l'atlas SDF (`textureSampleLevel` bilinéaire +
     `smoothstep(0.30, 0.70)`), encre pleine, bords lissés ;
@@ -77,7 +82,8 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   2,5 cellules) et sort deux couvertures (encre / accent) que `print.wgsl` compose.
 - **Prompt micro-UI** : pastille papier, égaliseur animé en CSS (5 barres), halo qui respire ;
   elle s'efface au tap. Lien `theshaders.fr` en pied, voile papier en bas pour la lisibilité.
-- **Interaction / mouvement** : un vecteur `tilt` unique — **gyro** sur iPhone (permission
+- **Interaction / mouvement** : le tilt (gyro/souris) est **atténué sur le champ d'encre**
+  (facteur 0,38 dans `print.wgsl`) et garde son amplitude sur la typo. Un vecteur `tilt` unique — **gyro** sur iPhone (permission
   `DeviceOrientationEvent.requestPermission()` demandée dans le tap, repli pointeur si refusée) ou
   **souris/pointeur** sur desktop — lisse le champ d'encre (via `pointer`) et fait bouger la typo.
   La typo ne bouge qu'à deux choses : le **tilt** (parallaxe ±9 px / ±6 px, ±0,010 rad) et les
@@ -153,6 +159,7 @@ sur la carte permet d'essayer un autre morceau.
 - `?debug=mask` (R = texte, G = réserve, B = fantôme), `?debug=parts` (couche des particules seule)
   ou `?debug=colors` : sortie shader brute.
 - `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
+- `?prompt=Texte` : remplace le prompt affiché avant le play (« Believe » par défaut).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
 

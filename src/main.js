@@ -78,7 +78,7 @@ let format = 'bgra8unorm'
 
 let printPipeline, maskPipeline, seedPipeline, updatePipeline, dotsPipeline, reservePipeline
 let frameBuf, paramBuf, seedBuf, updateBuf, dotsBuf, partBuf
-let maskHead, mask6, mask7, maskRes, partTex = null, resBuf = null
+let maskHead, mask6, mask7, maskPrompt, maskRes, partTex = null, resBuf = null
 let printBG = null, seedBG = null, updateBG = null, dotsBG = null
 
 let W = 0, H = 0, effDpr = 1, cellPx = 2, cols = 0, rows = 0
@@ -155,12 +155,12 @@ const clampSampler = () => device.createSampler({ magFilter: 'linear', minFilter
 const maskTexts = []
 
 function setupMask(key, target, inp, frame) {
-  const data = new Float32Array(32)
+  const data = new Float32Array(60)
   data.set([frame.minx, frame.miny, frame.maxx, frame.maxy], 0)
   data.set([MASK_W * 0.5, MASK_H * TITLE_Y, (TITLE_W * MASK_W) / Math.max(frame.maxx - frame.minx, 1e-3), 0], 4)
   data.set([frame.atlas.width, frame.atlas.height, frame.atlas.pxRange, inp.n], 8)
-  for (let i = 0; i < 4; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
-  const ubuf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  for (let i = 0; i < 12; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
+  const ubuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(ubuf, 0, data)
   const gbuf = device.createBuffer({ size: Math.max(16, inp.n * 32), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(gbuf, 0, inp.data)
@@ -276,6 +276,7 @@ function rebuildBindGroups() {
       { binding: 5, resource: partTex.createView() },
       { binding: 6, resource: maskRes.createView() },
       { binding: 7, resource: clampSampler() },
+      { binding: 8, resource: maskPrompt.createView() },
     ],
   })
   seedBG = device.createBindGroup({
@@ -597,9 +598,13 @@ function tick(now) {
     snareTime[snareHead] = animT
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
-    const motHead = new Float32Array(16)
+    const blankMotion = () => {
+      const mm = new Float32Array(48)
+      for (let i = 0; i < 12; i++) mm.set([0, 0, 0, 1], i * 4)
+      return mm
+    }
+    const motHead = blankMotion()
     motHead.set(motion.subarray(0, 12), 0)
-    motHead.set([0, 0, 0, 1], 12)
     // compteur mécanique : les glyphes du 6 et du 7 roulent dans l'ouverture (masques décalés
     // verticalement : le 6 sort par le haut, le 7 entre par le bas). Au moment du semis, les
     // masques sont rendus SANS roulis pour que les points soient semés sur les glyphes au repos.
@@ -611,14 +616,13 @@ function tick(now) {
     const rollT = Math.min(1, Math.max(0, (trans - 0.075) / 0.84))
     const rollE = rollT * rollT * (3 - 2 * rollT)
     const rollPx = rollH * MASK_H
-    const mot6 = new Float32Array(16)
+    const mot6 = blankMotion()
     mot6.set(motion.subarray(12, 16), 0)
-    mot6.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
     if (!seeding) mot6[1] += -rollE * rollPx
-    const mot7 = new Float32Array(16)
+    const mot7 = blankMotion()
     mot7.set(motion.subarray(12, 16), 0)
-    mot7.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 4)
     if (!seeding) mot7[1] += (1 - rollE) * rollPx
+    const motPrompt = blankMotion()
 
     // ---- uniformes
     const useTilt = gyroOn || !!TILT_DEBUG
@@ -627,9 +631,14 @@ function tick(now) {
 
     // révélation de la typo : rien avant le play (idle), puis balayage haut -> bas à l'intro
     let sweepPos = -0.25
-    if (state === 'intro') sweepPos = Math.min(1.3, ((animT - stateT) / 0.95) * 1.3)
+    if (state === 'intro') sweepPos = Math.min(1.3, Math.max(0, (animT - stateT - 0.22) / 0.95) * 1.3)
     else if (state !== 'idle') sweepPos = 1.3
+    // prompt avant le play : il s'imprime au chargement, puis s'efface au tap (avant l'année)
+    let promptVis = Math.min(1.3, (animT / 0.9) * 1.3)
+    if (state === 'intro') promptVis = Math.max(-0.35, 1.3 - ((animT - stateT) / 0.28) * 1.65)
+    else if (state !== 'idle') promptVis = -0.35
     status.sweep = +sweepPos.toFixed(2)
+    status.promptVis = +promptVis.toFixed(2)
 
     const th = theme()
     paramData.set([
@@ -643,7 +652,7 @@ function tick(now) {
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
     paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
-    paramData.set([1, sweepPos, 0, 0], 32) // extra2.y = balayage de révélation de la typo
+    paramData.set([1, sweepPos, promptVis, 0], 32) // extra2 : y = balayage année, z = balayage prompt
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -661,7 +670,7 @@ function tick(now) {
     const enc = device.createCommandEncoder()
 
     // masques ré-échantillonnés à chaque frame (mouvement de la typo)
-    encodeMasks(enc, { head: motHead, d6: mot6, d7: mot7 })
+    encodeMasks(enc, { head: motHead, d6: mot6, d7: mot7, prompt: motPrompt })
 
     if (seedNeeded) {
       seedNeeded = false
@@ -809,6 +818,7 @@ async function boot() {
   maskHead = device.createTexture({ label: 'maskHead', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   mask6 = device.createTexture({ label: 'mask6', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   mask7 = device.createTexture({ label: 'mask7', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
+  maskPrompt = device.createTexture({ label: 'maskPrompt', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   maskRes = device.createTexture({ label: 'maskRes', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   resBuf = device.createBuffer({ label: 'resU', size: 16, usage: U })
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
@@ -837,6 +847,11 @@ async function boot() {
   const onErr = (e) => console.error('[ultra-text]', e)
   const t26 = await DomText.create(cap26El, device, { onError: onErr })
   const t27 = await DomText.create(cap27El, device, { onError: onErr })
+  // prompt avant le play : « Believe… » par défaut, ?prompt=Texte pour essayer autre chose
+  const capPromptEl = document.getElementById('capPrompt')
+  const PROMPT_TEXT = qs.get('prompt')
+  if (PROMPT_TEXT) capPromptEl.textContent = PROMPT_TEXT
+  const tP = await DomText.create(capPromptEl, device, { onError: onErr })
   status.glyphs = [t26.glyphs.count, t27.glyphs.count]
   status.text = {
     rects: Array.from(t26.glyphs.rects).slice(0, 8).map((v) => Math.round(v * 100) / 100),
@@ -864,6 +879,14 @@ async function boot() {
   setupMask('head', maskHead, subsetInputs(inp26, [0, 1, 2]), inp26)
   setupMask('d6', mask6, subsetInputs(inp26, [3]), inp26)
   setupMask('d7', mask7, subsetInputs(inp27, [3], shift27), inp26)
+  const inpP = buildMaskInputs(tP)
+  setupMask('prompt', maskPrompt, inpP, inpP)
+  status.promptInfo = {
+    n: inpP.n,
+    bbox: [inpP.minx, inpP.miny, inpP.maxx, inpP.maxy].map((v) => Math.round(v)),
+    last: Array.from(inpP.data.subarray((inpP.n - 1) * 8, (inpP.n - 1) * 8 + 4)).map((v) => Math.round(v)),
+  }
+  status.prompt = capPromptEl.textContent
   renderReserve()
 
   status.stage = 'ready'

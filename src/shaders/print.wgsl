@@ -41,6 +41,7 @@ struct Params {
 @group(0) @binding(5) var partTex: texture_2d<f32>;
 @group(0) @binding(6) var maskRes: texture_2d<f32>;
 @group(0) @binding(7) var maskSmp: sampler;
+@group(0) @binding(8) var maskPrompt: texture_2d<f32>; // prompt affiché avant le play
 
 const MASKW: f32 = 1024.0;
 const MASKH: f32 = 1706.0;
@@ -97,7 +98,7 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // ---- champ abstrait : encre qui coule, réactive au son
   let pt = vec2f((fr.pointer.x - 0.5) * pr.aspect, (0.5 - fr.pointer.y));
   let tt = t * (0.30 + 0.34 * tempo * lock + 0.08 * level);
-  let flow = q * 1.45 + pt * 0.55;
+  let flow = q * 1.45 + pt * 0.38;
   let w1 = fbm(flow + vec2f(0.0, tt * 0.35), 4);
   let w2 = fbm(flow * 1.65 + vec2f(w1 * 1.1 + tt * 0.22, -tt * 0.18), 4);
   let amp = 0.50 + 0.55 * bass + 0.30 * pulse * lock;
@@ -121,20 +122,27 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let mv = uvp * vec2f(MASKW, MASKH);
   let ap = smoothstep(w.x, w.x + 1.5, mv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, mv.x))
     * smoothstep(w.y, w.y + 1.5, mv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, mv.y));
-  let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r;
-  let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r * ap;
-  let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r * ap;
-  let covAA = max(headA, max(d6A, d7A));
-  let tA = smoothstep(0.30, 0.70, covAA) * sweep;
+  let headA = textureSampleLevel(maskHead, maskSmp, uvp, 0.0).r * sweep;
+  let d6A = textureSampleLevel(mask6, maskSmp, uvp, 0.0).r * ap * sweep;
+  let d7A = textureSampleLevel(mask7, maskSmp, uvp, 0.0).r * ap * sweep;
+  // prompt affiché avant le play (à la place de l'année) : balayage d'entrée au chargement,
+  // balayage de sortie au tap (extra2.z)
+  let pSweep = smoothstep(0.0, 0.16, pr.extra2.z - uvc.y);
+  let promptA = textureSampleLevel(maskPrompt, maskSmp, uvp, 0.0).r * pSweep;
+  let covAA = max(max(headA, promptA), max(d6A, d7A));
+  let tA = smoothstep(0.30, 0.70, covAA);
   // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
   let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
   let gmv = guv * vec2f(MASKW, MASKH);
   let apG = smoothstep(w.x, w.x + 1.5, gmv.x) * (1.0 - smoothstep(w.z - 1.5, w.z, gmv.x))
     * smoothstep(w.y, w.y + 1.5, gmv.y) * (1.0 - smoothstep(w.w - 1.5, w.w, gmv.y));
   let gA = smoothstep(0.30, 0.70, max(
-    textureSampleLevel(maskHead, maskSmp, guv, 0.0).r,
-    max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r, textureSampleLevel(mask7, maskSmp, guv, 0.0).r) * apG
-  )) * sweep * 0.85;
+    max(
+      textureSampleLevel(maskHead, maskSmp, guv, 0.0).r * sweep,
+      textureSampleLevel(maskPrompt, maskSmp, guv, 0.0).r * pSweep
+    ),
+    max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r, textureSampleLevel(mask7, maskSmp, guv, 0.0).r) * apG * sweep
+  )) * 0.85;
 
   // ---- champ d'encre abstrait (le fond passe partout : pas de réserve)
   let lvl = clamp(pr.level, 0.0, 1.0);

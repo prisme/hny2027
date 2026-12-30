@@ -6,7 +6,7 @@ struct MaskU {
   bbox: vec4f,             // minx, miny, maxx, maxy en px locaux de la capture
   dst: vec4f,              // cx, cy = centre du bloc dans le masque (px), echelle (px masque / px local)
   atl: vec4f,              // atlasW, atlasH, pxRange, nombre de glyphes
-  motion: array<vec4f, 4>, // par glyphe : tx, ty (px du masque), rot (rad), echelle (autour du centre du bloc)
+  motion: array<vec4f, 12>, // par glyphe : tx, ty (px du masque), rot (rad), echelle (autour du centre du bloc)
 };
 
 @group(0) @binding(0) var<uniform> mu: MaskU;
@@ -23,7 +23,7 @@ fn shader_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 @fragment
 fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let bc = 0.5 * (mu.bbox.xy + mu.bbox.zw);
-  let count = min(i32(mu.atl.w), 4);
+  let count = min(i32(mu.atl.w), 12);
   var cov = 0.0;
   for (var i = 0; i < count; i++) {
     let m = mu.motion[i];
