@@ -12,7 +12,7 @@ chiffre pendant que ceux du 7 entrent par le bas et se posent.
 
 ## Méta / partage
 
-`<title>HNY 2027 — theshaders.fr</title>`, description FR, Open Graph complet et Twitter
+`<title>HNY 2027 — theshaders.fr</title>`, description courte (« Mets le son, appuie sur play — 2026 devient 2027. »), Open Graph complet et Twitter
 `summary_large_image` (image `public/og.jpg`, 1200×630, composée pour l'occasion : « HNY 2027 » en
 Anton à gauche, capture de la carte à droite, crédits en pied ; `assets` : `public/apple-touch-icon.png`
 180×180 « 27 » + point rouge), `theme-color` clair/sombre, canonical. Favicon SVG inline (27 + point).
