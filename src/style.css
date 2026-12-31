@@ -80,6 +80,18 @@ canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display:
   text-size-adjust: none;
 }
 
+/* garde-écran (vidéo 1 px, quasi invisible) */
+.keepawake {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: 0;
+}
+
 /* écran de chargement du boot */
 .loader {
   position: absolute;

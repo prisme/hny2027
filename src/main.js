@@ -592,7 +592,55 @@ function setPaused(p) {
     if (!rafId) rafId = requestAnimationFrame(tick)
     audio.resume()
   }
+  if (state !== 'idle') keepAwake(!p) // écran maintenu allumé tant que ça joue
 }
+
+/* ---------------------------------------------------------------- écran allumé */
+// Screen Wake Lock API quand le navigateur l'expose (Chrome, Safari récent) ; sinon, comme
+// Safari iOS ne l'implémente pas partout, une minuscule vidéo muette en boucle (1 px) :
+// tant qu'une vidéo joue dans la page, iOS n'éteint pas l'écran. Elle doit démarrer dans
+// le geste du tap (play), d'où l'appel depuis le clic.
+const keep = { want: false, lock: null, video: null }
+function keepVideoEl() {
+  if (keep.video) return keep.video
+  const v = document.getElementById('keepawake')
+  if (v) {
+    const sync = () => { status.wake = { want: keep.want, lock: !!keep.lock, video: !v.paused } }
+    v.addEventListener('play', sync)
+    v.addEventListener('pause', sync)
+    keep.video = v
+  }
+  return keep.video
+}
+async function acquireWake() {
+  if (!keep.want) return
+  status.wake = { want: true, lock: false, video: false }
+  if ('wakeLock' in navigator && navigator.wakeLock) {
+    try {
+      if (!keep.lock || keep.lock.released) {
+        const lock = await navigator.wakeLock.request('screen')
+        keep.lock = lock
+        lock.addEventListener('release', () => { if (keep.lock === lock) keep.lock = null })
+      }
+      status.wake.lock = true
+      return
+    } catch (err) { /* refusée (batterie faible ?) : on retombe sur la vidéo */ }
+  }
+  const v = keepVideoEl()
+  if (v) { try { await v.play() } catch (err) {} }
+}
+function keepAwake(on) {
+  keep.want = on
+  if (on) {
+    acquireWake()
+  } else {
+    if (keep.lock) { keep.lock.release().catch(() => {}); keep.lock = null }
+    const v = keepVideoEl()
+    if (v && !v.paused) v.pause()
+    status.wake = { want: false, lock: false, video: false }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && keep.want) acquireWake() })
 function syncPaused() {
   setPaused(userPaused || blurredOut)
 }
@@ -1103,9 +1151,11 @@ openBtn.addEventListener('click', (e) => {
   e.stopPropagation()
   if (state === 'idle') {
     initGyro() // permission iOS : doit être demandée dans le geste
+    keepAwake(true) // dans le geste : démarre la vidéo garde-écran (iOS)
     startSound()
   } else {
     togglePlayPause()
+    keepAwake(!userPaused)
   }
 })
 // tap sur la scène (hors bouton et liens) : révèle le bouton s'il est masqué, sinon le masque

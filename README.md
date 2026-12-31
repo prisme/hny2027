@@ -25,6 +25,8 @@ npm run deploy   # vite build && wrangler deploy
 
 Deployment goes through Cloudflare Workers.
 
+While the music plays, the screen stays awake: the page asks for a Screen Wake Lock when the browser exposes it, and otherwise falls back to a tiny looping muted video (`/keepawake.mp4`) — that's the Safari iOS path, since iOS doesn't grant the Wake Lock API. Pausing or leaving the tab releases it. On iPhone, "Add to Home Screen" (the page ships the iOS web-app meta tags and a manifest) opens the card without Safari's bars.
+
 ## How it works
 
 Sound is analysed by a Blood wasm module (`public/dsp.wasm`) taken from the [INKDROP](https://github.com/prisme/inkdrop) project. It gives seven features (level, bass, mid, treble, beat, flux, centroid), and tempo is tracked on the main thread, locking in around 8 s. Audio capture goes through a `ScriptProcessorNode`, with no AudioWorklet in the graph, which is what keeps iOS happy. You can also drop an audio file on the card to try another track.

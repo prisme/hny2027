@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#f4ede4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://hny2027.jeremy-saintprix.workers.dev/">
+  <link rel="manifest" href="/manifest.webmanifest">
 
   <!-- Open Graph / réseaux -->
   <meta property="og:type" content="website">
@@ -42,6 +43,10 @@
 <body>
   <main class="card" id="card">
     <canvas id="stage" aria-label="Carte de vœux 2027, shader audio-réactif"></canvas>
+
+    <!-- garde-écran : minuscule vidéo muette en boucle, jouée pendant la lecture. Safari iOS
+         n'expose pas la Screen Wake Lock API ; tant qu'une vidéo joue, l'écran ne s'éteint pas. -->
+    <video id="keepawake" class="keepawake" muted playsinline loop preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture src="/keepawake.mp4"></video>
 
     <!-- écran de chargement (boot) : s'efface dès que la scène est prête -->
     <div id="loader" class="loader" role="status" aria-live="polite">
