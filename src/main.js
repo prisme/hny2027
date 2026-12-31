@@ -76,6 +76,9 @@ const THEMES = {
 // Couleurs par morceau (manifeste) : encre d'accent + surcharges éventuelles du papier / de
 // l'encre, thème clair et « blood ». Tout est écrit en variables CSS ET relu par les shaders.
 let accentRgb = [220, 31, 58]
+// « calme » du champ par morceau (manifeste) : 1 = réglage nominal, plus bas = encre plus posée
+// (dérive du champ ralentie, réponse à la basse / au pulse adoucie, mouvement de typo réduit)
+let calm = 1
 let emberRgb = [255, 66, 84]
 const palette = { light: { paper: null, ink: null }, dark: { paper: null, ink: null } }
 const ACCENT_Q = qs.get('accent') // ?accent=0c50ff pour essayer une couleur sans rebuild
@@ -756,10 +759,10 @@ function tick(now) {
     status.imp = [+kickEnv.toFixed(2), +snareEnv.toFixed(2)]
     status.actx = audio.state()
     beatHead = (beatHead + 1) % BEAT_N
-    beatRing[beatHead] = Math.min(1.5, f[4])
+    beatRing[beatHead] = Math.min(1.5, f[4]) * calm // le mouvement de typo hérite du calme
     beatTime[beatHead] = animT
     snareHead = (snareHead + 1) % BEAT_N
-    snareRing[snareHead] = snareEnv
+    snareRing[snareHead] = snareEnv * calm
     snareTime[snareHead] = animT
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
@@ -820,7 +823,7 @@ function tick(now) {
       else if (state !== 'idle' && state !== 'intro') cueOpen = true
     }
     const ringGate = cueT > 0 ? (cueOpen ? 1 : 0) : 1
-    paramData.set([1, sweepPos, promptVis, ringGate], 32) // extra2 : y = balayage année, z = balayage prompt, w = onde
+    paramData.set([calm, sweepPos, promptVis, ringGate], 32) // extra2 : x = calme du champ, y = balayage année, z = balayage prompt, w = onde
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -1017,6 +1020,8 @@ async function boot() {
       }
       setPalette(song) // papier / encre éventuels du morceau (paper, ink, darkPaper, darkInk)
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
+      calm = Math.max(0.2, Math.min(1, Number(qs.get('calm') ?? song.calm ?? 1)))
+      status.calm = calm
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
       status.songMode = song.stream ? 'stream' : 'buffer'

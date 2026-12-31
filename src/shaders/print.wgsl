@@ -112,18 +112,19 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // ---- champ abstrait : encre qui coule, réactive au son
   let pt = vec2f((fr.pointer.x - 0.5) * pr.aspect, (0.5 - fr.pointer.y));
-  let tt = t * (0.30 + 0.34 * tempo * lock + 0.08 * level);
+  let calm = clamp(pr.extra2.x, 0.2, 1.0); // 1 = nominal ; < 1 = champ plus posé (morceau « calm »)
+  let tt = t * (0.30 + 0.34 * tempo * lock + 0.08 * level) * calm;
   let flow = qf * 1.45 + pt * 0.38 + normalize(q - cD + vec2f(1e-4)) * 0.24 * front;
   let w1 = fbm(flow + vec2f(0.0, tt * 0.35), 4);
   let w2 = fbm(flow * 1.65 + vec2f(w1 * 1.1 + tt * 0.22, -tt * 0.18), 4);
-  let amp = 0.50 + 0.55 * bass + 0.30 * pulse * lock;
+  let amp = 0.50 + (0.55 * bass + 0.30 * pulse * lock) * calm;
   let f = fbm(flow * 1.10 + vec2f(w2, w1) * amp + vec2f(0.37, -0.11), 5);
   let n01 = clamp(0.5 + 0.8 * f, 0.0, 1.0);
 
   // anneau de beat : un front qui part du centre à chaque temps, déformé par le flux
-  let rq = length(qf + vec2f(w2, w1) * 0.09);
+  let rq = length(qf + vec2f(w2, w1) * 0.09 * calm);
   let rr = 0.06 + 0.66 * phase;
-  let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock) * pr.extra2.w; // attend le cue
+  let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock * calm) * pr.extra2.w; // attend le cue
 
   // ---- typographie : « 202 » + dernier chiffre = compteur mécanique, tout en AA et en NÉGATIF
   // (papier <-> encre, demi-teinte conservée, rouge inchangé). Les glyphes du dernier chiffre
@@ -158,11 +159,11 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // ---- champ d'encre abstrait (le fond passe partout : pas de réserve)
   let lvl = clamp(pr.level, 0.0, 1.0);
-  var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * lvl + 0.55 * ring + 0.07 * energy + 1.05 * front);
+  var covInk = smoothstep(0.50, 0.84, n01 + calm * (0.12 * lvl + 0.07 * energy) + 0.55 * ring + 1.05 * front);
   covInk = clamp(covInk * (0.45 + 0.55 * pr.gain), 0.0, 1.0);
   let f2 = fbm(flow * 2.2 + vec2f(w1 * 1.4 - tt * 0.30, w2 * 1.2 + 0.9), 4);
   let n02 = clamp(0.5 + 0.8 * f2, 0.0, 1.0);
-  let covHot = smoothstep(0.69, 0.89, n02 + 0.20 * treb + 0.10 * pulse * lock + 0.06 * mid + 0.55 * front);
+  let covHot = smoothstep(0.69, 0.89, n02 + calm * (0.20 * treb + 0.10 * pulse * lock + 0.06 * mid) + 0.55 * front);
 
   // ---- impression : encres plates + tramage ordonné
   let shade = mix(pr.cpaper.rgb, pr.cink.rgb, 0.42);
