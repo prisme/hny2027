@@ -28,7 +28,8 @@
     "stream": true,
     "secs": 685.01,
     "file": "songs/billie-jean.m4a",
-    "cue": 11.416
+    "cue": 11.416,
+    "calm": 0.3
   },
   {
     "id": "higher-power",
