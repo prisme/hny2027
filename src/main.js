@@ -71,19 +71,42 @@ const THEMES = {
   light: { paper: [244, 237, 228], ink: [10, 10, 10] },
   dark: { paper: [10, 10, 10], ink: [244, 237, 228] },
 }
-// encre d'accent (rouge par défaut) : chaque morceau apporte la sienne (manifeste, champ accent)
+// Couleurs par morceau (manifeste) : encre d'accent + surcharges éventuelles du papier / de
+// l'encre, thème clair et « blood ». Tout est écrit en variables CSS ET relu par les shaders.
 let accentRgb = [220, 31, 58]
-const ACCENT_Q = qs.get('accent') // ?accent=2b5cff pour essayer une couleur sans rebuild
-function setAccent(hex) {
+let emberRgb = [255, 66, 84]
+const palette = { light: { paper: null, ink: null }, dark: { paper: null, ink: null } }
+const ACCENT_Q = qs.get('accent') // ?accent=0c50ff pour essayer une couleur sans rebuild
+const hexToRgb = (hex) => {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim())
-  if (!m) return
-  const h = m[1].toLowerCase()
-  const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null
+}
+const rgbHex = (rgb) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+function setAccent(hex) {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return
   accentRgb = rgb
-  const ember = rgb.map((v) => Math.round(v + (255 - v) * 0.3)).map((v) => v.toString(16).padStart(2, '0')).join('')
+  emberRgb = rgb.map((v) => Math.round(v + (255 - v) * 0.3))
+  applyColors()
+}
+function setPalette(p) {
+  palette.light.paper = hexToRgb(p.paper)
+  palette.light.ink = hexToRgb(p.ink)
+  palette.dark.paper = hexToRgb(p.darkPaper)
+  palette.dark.ink = hexToRgb(p.darkInk)
+  applyColors()
+}
+function applyColors() {
+  const t = theme()
   const root = document.documentElement.style
-  root.setProperty('--hot', '#' + h)
-  root.setProperty('--ember', '#' + ember)
+  root.setProperty('--paper', rgbHex(t.paper))
+  root.setProperty('--ink', rgbHex(t.ink))
+  root.setProperty('--muted', `rgba(${t.ink.join(', ')}, 0.56)`)
+  root.setProperty('--hot', rgbHex(accentRgb))
+  root.setProperty('--ember', rgbHex(emberRgb))
+  document.querySelectorAll('meta[name="theme-color"]').forEach((el) => {
+    el.content = rgbHex(t.paper)
+  })
   if (device) updateDotsUniform()
 }
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -91,7 +114,12 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 // force l'un des deux (data-theme sur <html> → variables CSS + palette WebGPU).
 let themePref = (qs.get('theme') === 'light' || qs.get('theme') === 'dark') ? qs.get('theme') : null // null = suit le système
 const themeName = () => themePref || (darkQuery.matches ? 'dark' : 'light')
-const theme = () => ({ ...THEMES[themeName()], hot: accentRgb })
+const theme = () => {
+  const name = themeName()
+  const base = THEMES[name]
+  const o = palette[name]
+  return { paper: o.paper || base.paper, ink: o.ink || base.ink, hot: accentRgb }
+}
 const modeBtn = document.getElementById('mode')
 function applyTheme() {
   const name = themeName()
@@ -100,10 +128,7 @@ function applyTheme() {
     modeBtn.querySelector('.mlabel').textContent = name
     modeBtn.setAttribute('aria-label', name === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre')
   }
-  document.querySelectorAll('meta[name="theme-color"]').forEach((el) => {
-    el.content = name === 'dark' ? '#0a0a0a' : '#f4ede4'
-  })
-  if (device) updateDotsUniform()
+  if (device) applyColors() // meta theme-color + variables + palette WebGPU (thème et morceau)
 }
 // le bouton light/dark n'est visible que hors lecture : au repos (avant le premier tap) et en pause
 function syncModeBtn() {
@@ -900,6 +925,7 @@ async function boot() {
       song = list.find((s) => s.id === slug) || list[0]
       status.song = song.title
       status.songRoute = slug ? '/' + slug : '/'
+      setPalette(song) // papier / encre éventuels du morceau (paper, ink, darkPaper, darkInk)
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0

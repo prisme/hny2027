@@ -59,7 +59,9 @@ node tools/add_track.mjs https://youtu.be/… --id my-track --accent "#2b5cff" -
 
 It downloads with `yt-dlp` (raw files stay in `tracks-src/`), transcodes to AAC 128 kbps, measures the bpm with `scan_track.mjs`, writes `public/songs/<id>.m4a` and appends the catalogue entry. Then: `git checkout -b <id>`, commit, `npm run deploy` → the card lives at `/my-track`. Preview any accent without a rebuild with `?accent=2b5cff`.
 
-Two tracks are in the catalogue: **Traumprinz — Believe** on `/` (red) and **Bushwacka! — Billie Jean** on `/billie-jean` (blue `#2b5cff`, the whole 11:25 remix from top to bottom, streamed and looped).
+Beyond the accent, an entry can also override the paper and the ink of both themes (`paper`, `ink`, `darkPaper`, `darkInk`) — the CSS variables and the shader palettes follow, theme toggle included.
+
+Three tracks are in the catalogue: **Traumprinz — Believe** on `/` (red on cream), **Bushwacka! — Billie Jean** on `/billie-jean` (internet-style blue `#2b5cff` on cream, the whole 11:25 remix from top to bottom, streamed and looped) and **Leafar Legov — Higher Power** on `/higher-power` (internet blue `#0c50ff` on light gray `#d6d6d6`, 7:44 streamed).
 
 ## Test hooks
 

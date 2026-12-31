@@ -28,5 +28,24 @@
     "stream": true,
     "secs": 685.01,
     "file": "songs/billie-jean.m4a"
+  },
+  {
+    "id": "higher-power",
+    "route": "/higher-power",
+    "title": "Leafar Legov — Higher Power",
+    "artist": "Leafar Legov",
+    "credit": "Giegling",
+    "creditUrl": "https://giegling.net",
+    "sourceUrl": "https://youtu.be/s5Re1EvigtE",
+    "accent": "#0c50ff",
+    "paper": "#d6d6d6",
+    "ink": "#0a0a0a",
+    "darkPaper": "#0a0a0a",
+    "darkInk": "#d6d6d6",
+    "bpm": 125.5,
+    "start": 0,
+    "stream": true,
+    "secs": 464,
+    "file": "songs/higher-power.m4a"
   }
 ]

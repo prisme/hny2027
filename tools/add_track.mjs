@@ -8,6 +8,8 @@
 //   --title "Artiste — Titre" (défaut : titre YouTube)
 //   --credit "Label"          crédit affiché en pied de carte (défaut : uploader)
 //   --creditUrl https://…     lien du crédit
+//   --paper / --ink           papier / encre du thème clair (défaut crème #f4ede4 / noir #0a0a0a)
+//   --darkPaper / --darkInk   idem thème « blood » (défaut #0a0a0a / #f4ede4)
 //   --buffer                  force la boucle en buffer décodé (défaut : streaming si > 90 s)
 //   --from <fichier>          réutilise un fichier déjà téléchargé (pas de yt-dlp)
 //   --bpm <n>                 saute la mesure du BPM
@@ -15,7 +17,7 @@
 //
 // Ensuite : git checkout -b <id> ; commit ; npm run deploy → https://…/<id>
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -58,8 +60,14 @@ if (!fromFile) {
   const info = JSON.parse(run('yt-dlp', ['--no-warnings', '--skip-download', '-J', url]))
   meta = { title: info.title, uploader: info.uploader || info.channel || '', duration: info.duration }
   src = path.join(srcDir, `${id}.webm`)
-  if (!existsSync(src)) {
-    run('yt-dlp', ['--no-warnings', '-f', 'bestaudio', '-o', src, url], { stdio: 'inherit' })
+  const existing = readdirSync(srcDir).find((f) => f.startsWith(id + '.') && /\.(webm|m4a|opus|mp3|ogg|wav)$/.test(f) && f !== `${id}.wav`)
+  if (existing) {
+    src = path.join(srcDir, existing)
+  } else {
+    run('yt-dlp', ['--no-warnings', '-f', 'bestaudio', '-o', path.join(srcDir, `${id}.%(ext)s`), url], { stdio: 'inherit' })
+    const got = readdirSync(srcDir).find((f) => f.startsWith(id + '.') && /\.(webm|m4a|opus|mp3|ogg)$/.test(f))
+    if (!got) { console.error('yt-dlp : fichier introuvable dans tracks-src/'); process.exit(1) }
+    src = path.join(srcDir, got)
   }
 }
 
@@ -115,6 +123,10 @@ const entry = {
   creditUrl: opt('--creditUrl', url || ''),
   sourceUrl: url || '',
   accent: opt('--accent', '#dc1f3a'),
+  ...(opt('--paper') ? { paper: opt('--paper') } : {}),
+  ...(opt('--ink') ? { ink: opt('--ink') } : {}),
+  ...(opt('--darkPaper') ? { darkPaper: opt('--darkPaper') } : {}),
+  ...(opt('--darkInk') ? { darkInk: opt('--darkInk') } : {}),
   bpm,
   start: 0,
   ...(stream ? { stream: true } : {}),
