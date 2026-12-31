@@ -55,6 +55,7 @@ const qs = new URLSearchParams(location.search)
 const DEBUG_STATE = qs.get('debugState') // 'hold' | 'trans' : fige l'état pour les captures
 const DEBUG_P = Math.min(1, Math.max(0, parseFloat(qs.get('p') ?? '0.5')))
 const SIM = qs.get('sim') === '1'
+const FX_BRUTAL = (location.pathname.split('/').filter(Boolean)[0] || '').replace(/\.html$/, '') === 'brutal' || qs.get('fx') === 'brutal'
 const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
@@ -121,6 +122,8 @@ const theme = () => {
   return { paper: o.paper || base.paper, ink: o.ink || base.ink, hot: accentRgb }
 }
 const modeBtn = document.getElementById('mode')
+const routeBox = document.getElementById('routeBox')
+const routeSel = document.getElementById('route')
 function applyTheme() {
   const name = themeName()
   document.documentElement.dataset.theme = name
@@ -132,7 +135,9 @@ function applyTheme() {
 }
 // le bouton light/dark n'est visible que hors lecture : au repos (avant le premier tap) et en pause
 function syncModeBtn() {
-  if (modeBtn) modeBtn.classList.toggle('veil', !(state === 'idle' || paused))
+  const show = state === 'idle' || paused
+  if (modeBtn) modeBtn.classList.toggle('veil', !show)
+  if (routeBox) routeBox.classList.toggle('veil', !show)
 }
 const toF = (rgb) => rgb.map((v) => v / 255)
 
@@ -758,7 +763,7 @@ function tick(now) {
       else if (state !== 'idle' && state !== 'intro') cueOpen = true
     }
     const ringGate = cueT > 0 ? (cueOpen ? 1 : 0) : 1
-    paramData.set([1, sweepPos, promptVis, ringGate], 32) // extra2 : y = balayage année, z = balayage prompt, w = onde
+    paramData.set([FX_BRUTAL ? 2 : 1, sweepPos, promptVis, ringGate], 32) // extra2 : x = fx bascule (1 normal, 2 brutal), y/z balayages, w = onde
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -942,6 +947,18 @@ async function boot() {
       song = list.find((s) => s.id === slug) || list[0]
       status.song = song.title
       status.songRoute = slug ? '/' + slug : '/'
+      status.fx = FX_BRUTAL ? 'brutal' : 'normal'
+      // select des routes : un morceau par entrée du catalogue
+      if (routeSel) {
+        routeSel.textContent = ''
+        for (const s of list) {
+          const o = document.createElement('option')
+          o.value = s.route || '/' + s.id
+          o.textContent = s.title
+          routeSel.appendChild(o)
+        }
+        routeSel.value = song.route || '/' + song.id
+      }
       setPalette(song) // papier / encre éventuels du morceau (paper, ink, darkPaper, darkInk)
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
@@ -1055,6 +1072,13 @@ async function boot() {
 }
 
 /* ---------------------------------------------------------------- entrées */
+if (routeSel) {
+  routeSel.addEventListener('change', () => {
+    const to = routeSel.value
+    if (!to || to === (song && (song.route || '/' + song.id))) return
+    window.location.href = to
+  })
+}
 if (modeBtn) {
   modeBtn.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -1080,7 +1104,7 @@ const cardEl = document.getElementById('card') || document.body
 cardEl.addEventListener('click', (e) => {
   if (state === 'idle') return
   const t = e.target
-  if (t && t.closest && (t.closest('#open') || t.closest('#mode') || t.closest('a'))) return
+  if (t && t.closest && (t.closest('#open') || t.closest('#mode') || t.closest('#routeBox') || t.closest('a'))) return
   if (veiled) revealBtn(true)
   else if (!userPaused) veilBtn()
 })

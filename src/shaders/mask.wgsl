@@ -39,7 +39,7 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let fx = clamp((lx - r.x) / (r.z - r.x), 0.0, 1.0);
       let fy = clamp((ly - r.y) / (r.w - r.y), 0.0, 1.0);
       // sens de lecture de l'atlas ultra-text (vérifié contre un rendu DOM Anton de référence) :
-      // u croissant normal, v de v0 (bas de l'atlas) vers v1
+      // u croissant normal, v de v0 vers v1
       let uv = vec2f(mix(t.x, t.z, fx), mix(t.w, t.y, fy));
       let s = textureSampleLevel(atlasTex, atlasSmp, uv, 0.0).r;
       // distance (texels d'atlas) -> pixels du masque

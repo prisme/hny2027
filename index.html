@@ -54,6 +54,12 @@
       <span class="label">play</span>
     </button>
 
+    <!-- routes : choisir le morceau (même carte, autre piste) — visible au repos et en pause -->
+    <label class="route" id="routeBox">
+      <select id="route" aria-label="Choisir le morceau"></select>
+      <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </label>
+
     <!-- bascule light / dark — visible au repos et en pause -->
     <button id="mode" class="mode" type="button" aria-label="Passer en mode sombre">
       <svg class="i-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.1" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M12.95 3.05l-1.4 1.4M4.45 11.55l-1.4 1.4"/></g></svg>
