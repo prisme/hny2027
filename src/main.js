@@ -1011,12 +1011,14 @@ async function boot() {
       if (routeSel) {
         routeSel.textContent = ''
         for (const s of list) {
+          if (s.hidden) continue // route cachée : accessible par l'URL, absente du select
           const o = document.createElement('option')
           o.value = s.route || '/' + s.id
           o.textContent = s.title
           routeSel.appendChild(o)
         }
-        routeSel.value = song.route || '/' + song.id
+        routeSel.value = song.hidden ? '' : song.route || '/' + song.id
+        if (song.hidden) { const rb = document.getElementById('routeBox'); if (rb) rb.style.display = 'none' }
       }
       setPalette(song) // papier / encre éventuels du morceau (paper, ink, darkPaper, darkInk)
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
@@ -1062,7 +1064,7 @@ async function boot() {
   const tP = await DomText.create(capPromptEl, device, { onError: onErr })
   // sous-titre du prompt : « merry singularity », beaucoup plus petit, sous le titre
   const capSubEl = document.getElementById('capSub')
-  if (qs.get('sub')) capSubEl.textContent = qs.get('sub')
+  capSubEl.textContent = qs.get('sub') || song.sub || capSubEl.textContent // sous-titre par morceau (?sub= pour essayer)
   const tS = await DomText.create(capSubEl, device, { onError: onErr })
   status.glyphs = [t26.glyphs.count, t27.glyphs.count]
   status.text = {

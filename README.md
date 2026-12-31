@@ -96,3 +96,5 @@ docs/                      the screenshots above + reels (1080×1920, 30 fps): r
 ## Status
 
 Checked headless (Chrome 159, WebGPU Metal, 390×844 @2x): build, both themes and the toggle, a full tap → track → intro → transition → 2027 run, tempo locked at 123 bpm, the HNY prompt with its subtitle, no console errors. I also tried it on an iPhone (Safari 26) by hand for gyro and sound. I haven't measured real fps on the device.
+
+Catalogue extras: an entry can be marked `"hidden": true` (reachable by its URL only, skipped by the route select) and can set its own prompt subtitle (`"sub": "…"`, overridable with `?sub=`).

@@ -51,5 +51,22 @@
     "file": "songs/higher-power.m4a",
     "cue": 12.117,
     "calm": 0.55
+  },
+  {
+    "id": "rock-with-you",
+    "route": "/rock-with-you",
+    "title": "Michael Jackson — Rock With You",
+    "artist": "Michael Jackson",
+    "credit": "Epic Records",
+    "creditUrl": "https://www.epicrecords.com/",
+    "sourceUrl": "https://youtu.be/TXTpVCTUFtQ",
+    "accent": "#ffb000",
+    "bpm": 114.5,
+    "start": 0,
+    "stream": true,
+    "secs": 219.78,
+    "file": "songs/rock-with-you.m4a",
+    "hidden": true,
+    "sub": "pour victor!"
   }
 ]
