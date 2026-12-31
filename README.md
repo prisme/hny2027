@@ -76,7 +76,6 @@ Streamed entries can also set a `cue` (seconds into the track): the 2026→2027 
 - `?prompt=Text` / `?sub=Text` replace the prompt title and subtitle.
 - `?theme=light|dark` forces the theme on load.
 - `?accent=HexColor` previews another accent ink without editing the catalogue.
-- `/brutal` (or `?fx=brutal`) is the test route for the harder version of the 6→7 FX: a second shock front, a full-screen strobe inversion during the roll, a heavier reframe (bigger punch-in, rotation, jitter) and a lens warp on the glyphs. Default route keeps the plain version.
 - `window.__hny` gives live state (stage, error, state, trans, features, tempo, fps…).
 
 ## Files

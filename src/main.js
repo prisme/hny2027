@@ -57,7 +57,6 @@ const qs = new URLSearchParams(location.search)
 const DEBUG_STATE = qs.get('debugState') // 'hold' | 'trans' : fige l'état pour les captures
 const DEBUG_P = Math.min(1, Math.max(0, parseFloat(qs.get('p') ?? '0.5')))
 const SIM = qs.get('sim') === '1'
-const FX_BRUTAL = (location.pathname.split('/').filter(Boolean)[0] || '').replace(/\.html$/, '') === 'brutal' || qs.get('fx') === 'brutal'
 const TILT_DEBUG = qs.get('tilt') ? qs.get('tilt').split(',').map(Number) : null
 const DEBUG_MASK = qs.get('debug')
 
@@ -773,7 +772,7 @@ function tick(now) {
       else if (state !== 'idle' && state !== 'intro') cueOpen = true
     }
     const ringGate = cueT > 0 ? (cueOpen ? 1 : 0) : 1
-    paramData.set([FX_BRUTAL ? 2 : 1, sweepPos, promptVis, ringGate], 32) // extra2 : x = fx bascule (1 normal, 2 brutal), y/z balayages, w = onde
+    paramData.set([1, sweepPos, promptVis, ringGate], 32) // extra2 : y = balayage année, z = balayage prompt, w = onde
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -957,7 +956,6 @@ async function boot() {
       song = list.find((s) => s.id === slug) || list[0]
       status.song = song.title
       status.songRoute = slug ? '/' + slug : '/'
-      status.fx = FX_BRUTAL ? 'brutal' : 'normal'
       // select des routes : un morceau par entrée du catalogue
       if (routeSel) {
         routeSel.textContent = ''
