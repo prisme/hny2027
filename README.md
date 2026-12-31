@@ -1,5 +1,7 @@
 # HNY 2027 — https://hny2027.jeremy-saintprix.workers.dev
 
+Code : https://github.com/prisme/hny2027 — carte de vœux WebGPU, mobile d'abord.
+
 Carte de vœux WebGPU, mobile d'abord : « 2026 » puis « 2027 » en très gros caractères imprimés
 (tramage + encres plates) par-dessus un shader d'encre abstrait réactif au son. Un tap lance le
 son ; au temps suivant, le « 202 » reste imprimé et seul le dernier chiffre bascule, comme un
@@ -111,17 +113,23 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   scène** (hors bouton et liens) la révèle — elle se remasque seule après 2,6 s ; un tap sur le
   bouton met en pause la scène entière (rendu + audio gelés, bouton « play » visible, barres
   figées, `.paused`) ; re-tap = reprise (l'audio repart exactement où il s'était arrêté).
-- **Crédit** : pied de carte `musique · Leafar Legov — Alone · Giegling.net` (lien) au-dessus du
-  lien `theshaders.fr`.
+- **Bouton light / dark** : pastille en haut à droite (`#mode`, icône soleil/lune + libellé), qui
+  bascule entre le papier crème et le « dark mode blood » : elle force `data-theme` sur `<html>`
+  (variables CSS `--paper/--ink/...` + palette WebGPU `theme()` relue à chaque frame, `meta
+  theme-color` mis à jour). Elle n'est **visible qu'hors lecture** — au repos avant le premier tap
+  et en pause (classe `.veil` en lecture, comme le bouton play/pause). Sans choix manuel, la carte
+  suit `prefers-color-scheme` ; `?theme=light|dark` force au chargement.
+- **Crédit / liens** : pied de carte `musique · Traumprinz — Believe · Giegling.net` (lien) puis
+  `theshaders.fr · github ↗` (le dépôt du projet).
 
 ## Fichiers
 
 ```
-index.html                 page (canvas, textes capturés, bouton, lien)
+index.html                 page (canvas, textes capturés, bouton play, bouton thème, liens)
 src/main.js                boot WebGPU, pipelines, masques ultra-text, état, uniformes, boucle
 src/audio.js               moteur audio repris d'INKDROP (wasm, tempo, demo, fichier)
 src/tempo.js               TempoTracker + EnvelopeTempo
-src/style.css              mise en page, thèmes, prompt micro-UI
+src/style.css              mise en page, thèmes (système + data-theme), prompt micro-UI
 src/shaders/common.wgsl    hachage pcg3d, bruit, bayer8, ign, struct Particle
 src/shaders/mask.wgsl      glyphes ultra-text -> texture de couverture
 src/shaders/reserve.wgsl   réserve dilatée des deux années
@@ -160,7 +168,8 @@ sur la carte permet d'essayer un autre morceau.
 - `?debug=mask` (R = texte, G = réserve, B = fantôme), `?debug=parts` (couche des particules seule)
   ou `?debug=colors` : sortie shader brute.
 - `?tilt=x,y` (x, y ∈ [-1, 1]) : force le vecteur d'inclinaison (captures sans gyro/souris).
-- `?prompt=Texte` : remplace le prompt affiché avant le play (« Believe » par défaut).
+- `?prompt=Texte` / `?sub=Texte` : remplacent le titre (« HNY ») / le sous-titre (« merry singularity ») du prompt avant le play.
+- `?theme=light|dark` : force le thème au chargement (sinon réglage système, ou bouton en haut à droite).
 - `?worklet=0`, `?latency=interactive|balanced|playback` : reprises d'INKDROP pour l'audio iOS.
 - `window.__hny` : état live (stage, error, gpuError, state, trans, features, tempo, fps, size).
 
@@ -181,6 +190,7 @@ sur la carte permet d'essayer un autre morceau.
   `status.motion` suit tilt (tx ≈ 5,3 px) et le kick (ty −3 → −10 px) ; sur le morceau,
   `status.imp` montre des kicks (feature beat) et des snares (montées médiums/aigus) distincts ;
   la bascule 2026 → 2027 part à ~4,7–5,2 s après le tap (délai d'intro 3 s).
+- Bouton light/dark vérifié en captures : visible au repos (soleil + « light »), clic → fond noir `--paper #0a0a0a`, lune + « dark », scène et prompt en négatif relus dans la nouvelle palette ; en lecture `mode.veil` (opacité 0, `pointer-events: none`), en pause de nouveau visible (opacité 1) avec le bouton play.
 - Pas encore : test sur iPhone réel (Safari 26) — notamment la permission gyro et le coût de la
   passe masque par frame ; mesure de fps sur appareil (le headless bride rAF à ~15 i/s). Note : le morceau est sous copyright (Giegling) —
   crédit et lien sont dans la carte et ici ; pour une diffusion publique large, c'est à voir

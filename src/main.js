@@ -72,7 +72,28 @@ const THEMES = {
   dark: { paper: [10, 10, 10], ink: [244, 237, 228], hot: [220, 31, 58] },
 }
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
-const theme = () => (darkQuery.matches ? THEMES.dark : THEMES.light)
+// mode clair / sombre : par défaut on suit le système ; le bouton en haut à droite (ou ?theme=)
+// force l'un des deux (data-theme sur <html> → variables CSS + palette WebGPU).
+let themePref = (qs.get('theme') === 'light' || qs.get('theme') === 'dark') ? qs.get('theme') : null // null = suit le système
+const themeName = () => themePref || (darkQuery.matches ? 'dark' : 'light')
+const theme = () => THEMES[themeName()]
+const modeBtn = document.getElementById('mode')
+function applyTheme() {
+  const name = themeName()
+  document.documentElement.dataset.theme = name
+  if (modeBtn) {
+    modeBtn.querySelector('.mlabel').textContent = name
+    modeBtn.setAttribute('aria-label', name === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre')
+  }
+  document.querySelectorAll('meta[name="theme-color"]').forEach((el) => {
+    el.content = name === 'dark' ? '#0a0a0a' : '#f4ede4'
+  })
+  if (device) updateDotsUniform()
+}
+// le bouton light/dark n'est visible que hors lecture : au repos (avant le premier tap) et en pause
+function syncModeBtn() {
+  if (modeBtn) modeBtn.classList.toggle('veil', !(state === 'idle' || paused))
+}
 const toF = (rgb) => rgb.map((v) => v / 255)
 
 /* ---------------------------------------------------------------- état */
@@ -319,6 +340,7 @@ function setState(next) {
   stateT = animT
   document.body.dataset.state = next
   status.state = next
+  syncModeBtn()
 }
 
 function beginTrans() {
@@ -476,6 +498,7 @@ function setPaused(p) {
   if (p === paused) return
   paused = p
   status.paused = p
+  syncModeBtn()
   if (p) {
     if (rafId) {
       cancelAnimationFrame(rafId)
@@ -935,6 +958,17 @@ async function boot() {
 }
 
 /* ---------------------------------------------------------------- entrées */
+if (modeBtn) {
+  modeBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    themePref = themeName() === 'dark' ? 'light' : 'dark'
+    status.theme = themePref
+    applyTheme()
+  })
+}
+applyTheme()
+syncModeBtn()
+
 openBtn.addEventListener('click', (e) => {
   e.stopPropagation()
   if (state === 'idle') {
@@ -949,7 +983,7 @@ const cardEl = document.getElementById('card') || document.body
 cardEl.addEventListener('click', (e) => {
   if (state === 'idle') return
   const t = e.target
-  if (t && t.closest && (t.closest('#open') || t.closest('a'))) return
+  if (t && t.closest && (t.closest('#open') || t.closest('#mode') || t.closest('a'))) return
   if (veiled) revealBtn(true)
   else if (!userPaused) veilBtn()
 })
@@ -980,7 +1014,7 @@ window.addEventListener('drop', async (e) => {
 })
 
 darkQuery.addEventListener?.('change', () => {
-  updateDotsUniform()
+  if (!themePref) applyTheme()
 })
 
 // curseur de départ centré
