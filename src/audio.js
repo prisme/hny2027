@@ -492,6 +492,7 @@ export function createAudio() {
     playUrl,
     prepareStream,
     playStream,
+    position: () => (streamEl && !streamEl.paused ? streamEl.currentTime : streamEl ? streamEl.currentTime : 0),
     stop: stopSource,
     state: () => (audio.ctx ? audio.ctx.state : 'none'),
     frame,

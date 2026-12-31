@@ -109,7 +109,7 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // anneau de beat : un front qui part du centre à chaque temps, déformé par le flux
   let rq = length(q + vec2f(w2, w1) * 0.09);
   let rr = 0.06 + 0.66 * phase;
-  let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock);
+  let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock) * pr.extra2.w; // attend le cue
 
   // ---- typographie : « 202 » + dernier chiffre = compteur mécanique, tout en AA et en NÉGATIF
   // (papier <-> encre, demi-teinte conservée, rouge inchangé). Les glyphes du dernier chiffre

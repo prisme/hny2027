@@ -160,6 +160,8 @@ const INTRO_DELAY = 3.0 // secondes de son avant de pouvoir basculer 2026 -> 202
 let transSeeded = false // semis des points du compteur fait pour cette transition
 let song = null // morceau de la carte (public/songs/index.json)
 // compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
+let cueT = 0 // cue du morceau (s) : la transition 2026→2027 et l'onde attendent ce point
+let cueOpen = false
 let promptN = 3 // glyphes du prompt (titre + sous-titre)
 let subN = 16
 let digitWin = new Float32Array([0, 0, 0, 0])
@@ -399,6 +401,15 @@ function advanceState(f) {
     // on laisse le morceau s'installer : 2 s de plus avant de pouvoir basculer
     const hold = 1.7 + INTRO_DELAY
     let fire = false
+    if (cueT > 0) {
+      // morceau avec cue : la bascule attend ce point du morceau (pas l'horloge)
+      const pos = audio.position()
+      status.cuePos = +pos.toFixed(2)
+      fire = pos >= cueT
+      prevBar = tp.bar
+      if (fire) beginTrans()
+      return
+    }
     if (tp.locked) {
       // frontière de mesure après l'intro (la barre boucle)
       if (tp.bar < prevBar - 0.5 && elapsed > hold - 0.2) fire = true
@@ -741,7 +752,13 @@ function tick(now) {
     paramData.set([...toF(th.ink), 0], 20)
     paramData.set([...toF(th.paper), 0], 24)
     paramData.set(digitWin, 28) // fenêtre du dernier chiffre (px du masque) : extra
-    paramData.set([1, sweepPos, promptVis, 0], 32) // extra2 : y = balayage année, z = balayage prompt
+    // l'onde (anneau de beat) n'apparaît qu'au cue (et reste ensuite)
+    if (cueT > 0 && !cueOpen) {
+      if (audio.position() >= cueT) cueOpen = true
+      else if (state !== 'idle' && state !== 'intro') cueOpen = true
+    }
+    const ringGate = cueT > 0 ? (cueOpen ? 1 : 0) : 1
+    paramData.set([1, sweepPos, promptVis, ringGate], 32) // extra2 : y = balayage année, z = balayage prompt, w = onde
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
@@ -930,6 +947,8 @@ async function boot() {
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
       status.songMode = song.stream ? 'stream' : 'buffer'
+      cueT = Number(song.cue) > 0 ? Number(song.cue) : 0
+      status.cue = cueT
       if (song.stream) audio.prepareStream(song.file) // <audio preload> chaud avant le tap
       const cred = document.querySelector('.cred')
       if (cred && song.title && song.credit) {

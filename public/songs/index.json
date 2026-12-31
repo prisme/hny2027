@@ -27,7 +27,8 @@
     "start": 0,
     "stream": true,
     "secs": 685.01,
-    "file": "songs/billie-jean.m4a"
+    "file": "songs/billie-jean.m4a",
+    "cue": 11.416
   },
   {
     "id": "higher-power",
@@ -46,6 +47,7 @@
     "start": 0,
     "stream": true,
     "secs": 464,
-    "file": "songs/higher-power.m4a"
+    "file": "songs/higher-power.m4a",
+    "cue": 12.117
   }
 ]

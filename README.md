@@ -63,6 +63,8 @@ Beyond the accent, an entry can also override the paper and the ink of both them
 
 Three tracks are in the catalogue: **Traumprinz — Believe** on `/` (red on cream), **Bushwacka! — Billie Jean** on `/billie-jean` (internet-style blue `#2b5cff` on cream, the whole 11:25 remix from top to bottom, streamed and looped) and **Leafar Legov — Higher Power** on `/higher-power` (internet blue `#0c50ff` on light gray `#d6d6d6`, 7:44 streamed).
 
+Streamed entries can also set a `cue` (seconds into the track): the 2026→2027 flip and the beat ring (the wave that leaves the centre on every beat) wait for that point in the music instead of the intro clock, so they land on a real beat rather than on an arbitrary delay. Billie Jean flips at 11.416 s, Higher Power at 12.117 s (both on a strong bass hit after the track opener); the quiet start plays under the printed 2026 before the cue opens the wave.
+
 ## Test hooks
 
 - `?sim=1`: synthetic audio features (120 bpm drums), for screenshots without sound.
