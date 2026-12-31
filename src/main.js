@@ -17,8 +17,10 @@ const MASK_W = 1024
 const MASK_H = 1706
 const MAX_PARTS = 300000
 const PARTICLE_BYTES = 48 // 4 x vec2 + vec4 = 48 octets
-const PROMPT_W = 0.56 // le prompt : plus petit que l'année, centré
-const PROMPT_Y = 0.455
+const PROMPT_W = 0.60 // prompt avant le play : « HNY » en titre, « merry singularity » en sous-titre
+const PROMPT_Y = 0.425
+const SUB_W = 0.37
+const SUB_Y = 0.545
 const TITLE_Y = 0.40 // centre vertical de l'année dans la carte (UV, y vers le bas)
 const TITLE_W = 0.88 // largeur de l'année (fraction de la largeur de la carte)
 
@@ -80,7 +82,7 @@ let format = 'bgra8unorm'
 
 let printPipeline, maskPipeline, seedPipeline, updatePipeline, dotsPipeline, reservePipeline
 let frameBuf, paramBuf, seedBuf, updateBuf, dotsBuf, partBuf
-let maskHead, mask6, mask7, maskPrompt, maskRes, partTex = null, resBuf = null
+let maskHead, mask6, mask7, maskPrompt, maskSub, maskRes, partTex = null, resBuf = null
 let printBG = null, seedBG = null, updateBG = null, dotsBG = null
 
 let W = 0, H = 0, effDpr = 1, cellPx = 2, cols = 0, rows = 0
@@ -97,6 +99,8 @@ const INTRO_DELAY = 3.0 // secondes de son avant de pouvoir basculer 2026 -> 202
 let transSeeded = false // semis des points du compteur fait pour cette transition
 let song = null // morceau de la carte (public/songs/index.json)
 // compteur mécanique : fenêtre du dernier chiffre (px du masque 1024×1706, puis UV), hauteur du roulis
+let promptN = 3 // glyphes du prompt (titre + sous-titre)
+let subN = 16
 let digitWin = new Float32Array([0, 0, 0, 0])
 let digitWinUV = new Float32Array([0, 0, 1, 1])
 let rollH = 0.2
@@ -157,14 +161,14 @@ const clampSampler = () => device.createSampler({ magFilter: 'linear', minFilter
 const maskTexts = []
 
 function setupMask(key, target, inp, frame, opts = {}) {
-  const data = new Float32Array(60)
+  const data = new Float32Array(108)
   const fw = opts.w ?? TITLE_W // largeur du bloc (fraction de la largeur du masque)
   const fy = opts.y ?? TITLE_Y // centre vertical du bloc (fraction de la hauteur)
   data.set([frame.minx, frame.miny, frame.maxx, frame.maxy], 0)
   data.set([MASK_W * 0.5, MASK_H * fy, (fw * MASK_W) / Math.max(frame.maxx - frame.minx, 1e-3), 0], 4)
   data.set([frame.atlas.width, frame.atlas.height, frame.atlas.pxRange, inp.n], 8)
-  for (let i = 0; i < 12; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
-  const ubuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  for (let i = 0; i < 24; i++) data.set([0, 0, 0, 1], 12 + i * 4) // identité
+  const ubuf = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(ubuf, 0, data)
   const gbuf = device.createBuffer({ size: Math.max(16, inp.n * 32), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
   device.queue.writeBuffer(gbuf, 0, inp.data)
@@ -281,6 +285,7 @@ function rebuildBindGroups() {
       { binding: 6, resource: maskRes.createView() },
       { binding: 7, resource: clampSampler() },
       { binding: 8, resource: maskPrompt.createView() },
+      { binding: 9, resource: maskSub.createView() },
     ],
   })
   seedBG = device.createBindGroup({
@@ -418,7 +423,7 @@ const snareDelayed = (delay) => ringLookup(snareRing, snareTime, snareHead, dela
 //   rot = tilt 0.010 rad + snare 0.005 rad (alterné) ; échelle = 1 + 0.016·kick + 0.006·snare
 // Le dernier chiffre passe la main aux particules : son mouvement est annulé pendant la
 // transition (amp 1 -> 0 sur trans 0..0.14, retour 0.86..1) ; le « 202 » bouge en continu.
-function computeTypoMotion(count = 4) {
+function computeTypoMotion(count = 4, stagger = 0.035) {
   // « 202 » toujours imprimé : amp = 1. Le dernier chiffre (index 3, count = 4 seulement) passe la
   // main aux points : son mouvement est annulé pendant la transition. Le prompt (count = 8)
   // reçoit exactement le même traitement que l'année : tilt, kick, snare (vague par lettre).
@@ -426,8 +431,8 @@ function computeTypoMotion(count = 4) {
   const out = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
     const amp = count === 4 && i === 3 ? ampDigit : 1
-    const k = beatDelayed(i * 0.035)
-    const s = snareDelayed(i * 0.022)
+    const k = beatDelayed(i * stagger)
+    const s = snareDelayed(i * stagger * 0.63)
     const sign = i % 2 === 0 ? 1 : -1
     out[i * 4 + 0] = tilt.x * 9 * amp + s * 2.2 * sign * amp
     out[i * 4 + 1] = tilt.y * 6 * amp - k * 6.5 * amp
@@ -604,8 +609,8 @@ function tick(now) {
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
     const blankMotion = () => {
-      const mm = new Float32Array(48)
-      for (let i = 0; i < 12; i++) mm.set([0, 0, 0, 1], i * 4)
+      const mm = new Float32Array(96)
+      for (let i = 0; i < 24; i++) mm.set([0, 0, 0, 1], i * 4)
       return mm
     }
     const motHead = blankMotion()
@@ -622,7 +627,9 @@ function tick(now) {
     const mot7 = blankMotion()
     mot7.set(motion.subarray(12, 16), 0)
     const motPrompt = blankMotion()
-    motPrompt.set(computeTypoMotion(8), 0) // « believe » : 8 lettres, même effet que l'année
+    motPrompt.set(computeTypoMotion(promptN, 0.02), 0) // « HNY » : même effet que l'année
+    const motSub = blankMotion()
+    motSub.set(computeTypoMotion(subN, 0.02), 0) // sous-titre : même effet
 
     // ---- uniformes
     const useTilt = gyroOn || !!TILT_DEBUG
@@ -670,7 +677,7 @@ function tick(now) {
     const enc = device.createCommandEncoder()
 
     // masques ré-échantillonnés à chaque frame (mouvement de la typo)
-    encodeMasks(enc, { head: motHead, d6: mot6, d7: mot7, prompt: motPrompt })
+    encodeMasks(enc, { head: motHead, d6: mot6, d7: mot7, prompt: motPrompt, sub: motSub })
 
     if (seedNeeded) {
       seedNeeded = false
@@ -821,6 +828,7 @@ async function boot() {
   mask6 = device.createTexture({ label: 'mask6', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   mask7 = device.createTexture({ label: 'mask7', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   maskPrompt = device.createTexture({ label: 'maskPrompt', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
+  maskSub = device.createTexture({ label: 'maskSub', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   maskRes = device.createTexture({ label: 'maskRes', size: [MASK_W, MASK_H], format: 'rgba8unorm', usage: maskUsage })
   resBuf = device.createBuffer({ label: 'resU', size: 16, usage: U })
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
@@ -854,6 +862,10 @@ async function boot() {
   const PROMPT_TEXT = qs.get('prompt')
   if (PROMPT_TEXT) capPromptEl.textContent = PROMPT_TEXT
   const tP = await DomText.create(capPromptEl, device, { onError: onErr })
+  // sous-titre du prompt : « merry singularity », beaucoup plus petit, sous le titre
+  const capSubEl = document.getElementById('capSub')
+  if (qs.get('sub')) capSubEl.textContent = qs.get('sub')
+  const tS = await DomText.create(capSubEl, device, { onError: onErr })
   status.glyphs = [t26.glyphs.count, t27.glyphs.count]
   status.text = {
     rects: Array.from(t26.glyphs.rects).slice(0, 8).map((v) => Math.round(v * 100) / 100),
@@ -882,7 +894,13 @@ async function boot() {
   setupMask('d6', mask6, subsetInputs(inp26, [3]), inp26)
   setupMask('d7', mask7, subsetInputs(inp27, [3], shift27), inp26)
   const inpP = buildMaskInputs(tP)
+  const inpS = buildMaskInputs(tS)
+  promptN = inpP.n
+  subN = inpS.n
+  status.promptInfo = { n: inpP.n, uv: Array.from(inpP.data.subarray(4, 8)).map((v) => Math.round(v * 100) / 100) }
+  status.subInfo = { n: inpS.n, uv: Array.from(inpS.data.subarray(4, 8)).map((v) => Math.round(v * 100) / 100) }
   setupMask('prompt', maskPrompt, inpP, inpP, { w: PROMPT_W, y: PROMPT_Y })
+  setupMask('sub', maskSub, inpS, inpS, { w: SUB_W, y: SUB_Y })
   status.promptInfo = {
     n: inpP.n,
     bbox: [inpP.minx, inpP.miny, inpP.maxx, inpP.maxy].map((v) => Math.round(v)),

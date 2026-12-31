@@ -41,7 +41,8 @@ struct Params {
 @group(0) @binding(5) var partTex: texture_2d<f32>;
 @group(0) @binding(6) var maskRes: texture_2d<f32>;
 @group(0) @binding(7) var maskSmp: sampler;
-@group(0) @binding(8) var maskPrompt: texture_2d<f32>; // prompt affiché avant le play
+@group(0) @binding(8) var maskPrompt: texture_2d<f32>; // prompt avant le play : « HNY »
+@group(0) @binding(9) var maskSub: texture_2d<f32>;    // sous-titre : « merry singularity »
 
 const MASKW: f32 = 1024.0;
 const MASKH: f32 = 1706.0;
@@ -128,14 +129,15 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // prompt affiché avant le play (à la place de l'année)
   let pSweep = smoothstep(0.0, 0.16, pr.extra2.z - uvc.y);
   let promptA = textureSampleLevel(maskPrompt, maskSmp, uvp, 0.0).r * pSweep;
-  let covAA = max(max(headA, promptA), max(d6A, d7A));
+  let subA = textureSampleLevel(maskSub, maskSmp, uvp, 0.0).r * pSweep;
+  let covAA = max(max(headA, max(promptA, subA)), max(d6A, d7A));
   let tA = smoothstep(0.30, 0.70, covAA);
   // fantôme rouge : même typo décalée de 2 px du masque (façon sérigraphie)
   let guv = uvp + vec2f(2.0 / MASKW, 2.0 / MASKH);
   let gA = smoothstep(0.30, 0.70, max(
     max(
       textureSampleLevel(maskHead, maskSmp, guv, 0.0).r * sweep,
-      textureSampleLevel(maskPrompt, maskSmp, guv, 0.0).r * pSweep
+      max(textureSampleLevel(maskPrompt, maskSmp, guv, 0.0).r, textureSampleLevel(maskSub, maskSmp, guv, 0.0).r) * pSweep
     ),
     max(textureSampleLevel(mask6, maskSmp, guv, 0.0).r * w6, textureSampleLevel(mask7, maskSmp, guv, 0.0).r * w7) * sweep
   )) * 0.85;

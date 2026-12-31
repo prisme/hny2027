@@ -44,15 +44,15 @@ quinzaine de secondes — re-vérifier, au besoin relancer `wrangler deploy`.
   DOM (Anton, `@fontsource/anton`) capturé en atlas **SDF** ; une passe `mask.wgsl` rasterise les
   glyphes en trois textures de couverture 1024×1706 (`head` = glyphes 0..2 de « 2026 », `6`, `7`),
   `reserve.wgsl` en dérive le masque de réserve dilaté (la typo reste sur papier net).
-- **Prompt avant le play** : à la place de l'année, un troisième texte capturé par ultra-text —
-  **« believe »** en minuscules (titre du morceau + mot de nouvel an) avec un léger tracking
-  (`letter-spacing: 0.035em` sur `#capPrompt`), `?prompt=Texte` pour essayer une autre accroche.
-  Cadre propre : **56 % de la largeur** du masque (`PROMPT_W`), centré à 45,5 % de la hauteur
-  (`PROMPT_Y`), et **le même effet que l'année** : négatif du fond (papier ↔ encre, `colI`),
-  fantôme rouge, et le même mouvement (tilt, kick, snare — `computeTypoMotion(8)`, vague par
-  lettre de 35 ms). Il s'imprime par balayage au chargement (0,9 s) ; au tap il s'efface en
-  0,35 s, l'année s'imprime à partir de 0,30 s sur 1,0 s. Les masques acceptent jusqu'à
-  12 glyphes par calque (`mask.wgsl`, `motion: array<vec4f, 12>`).
+- **Prompt avant le play** : à la place de l'année, deux textes capturés par ultra-text — le titre
+  **« HNY »** (`#capPrompt` → `maskPrompt`, 60 % de la largeur du masque, centré à 42,5 % de la
+  hauteur) et le sous-titre **« merry singularity »** (`#capSub` → `maskSub`, beaucoup plus petit :
+  37 % de large, centré à 54,5 %, `letter-spacing: 0.06em`). `?prompt=Texte` / `?sub=Texte` pour
+  essayer autres choses. Les deux reçoivent le **même effet que l'année** : négatif du fond
+  (papier ↔ encre, rouge conservé), fantôme rouge décalé, et le même mouvement (tilt, kick, snare,
+  vague par lettre — `computeTypoMotion(n, 0.02)`). Balayage d'entrée au chargement (0,9 s),
+  effacement au tap (0,35 s), l'année s'imprime à partir de 0,30 s sur 1,0 s. Les masques
+  acceptent jusqu'à 24 glyphes (`mask.wgsl`, `motion: array<vec4f, 24>`).
 - **Typographie intégrée à la scène** (`print.wgsl`) — **masquée avant le play** (l'aperçu montre
   le prompt + le fond) puis révélée à l'intro par un **balayage haut → bas** (`sweepPos` dans `Params.extra2.y`,
   0,95 s, `status.sweep`). Rendu **sans aliasing et en négatif** :
