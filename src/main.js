@@ -857,13 +857,28 @@ async function boot() {
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
 
   // ---- morceau de la carte (crédit dans le pied de page)
+  // Routes : /billie-jean (billie-jean.html) a son propre manifeste — même carte, autre morceau.
   try {
-    const list = await (await fetch('./songs/index.json', { cache: 'no-store' })).json()
+    const routePath = location.pathname.replace(/\/+$/, '') || '/'
+    const manifest = routePath === '/billie-jean' || routePath === '/billie-jean.html' ? './songs/billie-jean.json' : './songs/index.json'
+    const list = await (await fetch(manifest, { cache: 'no-store' })).json()
     if (Array.isArray(list) && list.length) {
       song = list[0]
       status.song = song.title
+      status.songRoute = routePath
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
+      const cred = document.querySelector('.cred')
+      if (cred && song.title && song.credit) {
+        cred.textContent = 'musique · ' + song.title + ' · '
+        const a = document.createElement('a')
+        a.href = song.creditUrl || '#'
+        a.target = '_blank'
+        a.rel = 'noopener'
+        a.textContent = song.credit
+        cred.appendChild(a)
+        status.credits = cred.textContent
+      }
     }
   } catch (err) {
     console.warn('songs manifest', err)

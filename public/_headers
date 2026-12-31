@@ -11,12 +11,21 @@
 /dsp.wasm
   Cache-Control: public, max-age=3600
 
-# le manifeste nomme le fichier : jamais collant
+# les manifestes nomment les fichiers : jamais collants
 /songs/index.json
   Cache-Control: no-cache
 
-/songs/*
+/songs/billie-jean.json
+  Cache-Control: no-cache
+
+/songs/*.m4a
   Cache-Control: public, max-age=86400
+
+/billie-jean
+  Cache-Control: no-cache
+
+/billie-jean.html
+  Cache-Control: no-cache
 
 /og.jpg
   Cache-Control: public, max-age=86400

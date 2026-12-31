@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HNY 2027 — Billie Jean</title>
+  <meta name="robots" content="noindex">
+  <meta name="description" content="HNY 2027 — mets le son, appuie sur play : 2026 devient 2027. Musique : Bushwacka! — Billie Jean.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4ede4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://hny2027.jeremy-saintprix.workers.dev/billie-jean">
+
+  <!-- Open Graph / réseaux -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HNY 2027">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:url" content="https://hny2027.jeremy-saintprix.workers.dev/billie-jean">
+  <meta property="og:title" content="HNY 2027 — Billie Jean">
+  <meta property="og:description" content="Mets le son, appuie sur play — 2026 devient 2027.">
+  <meta property="og:image" content="https://hny2027.jeremy-saintprix.workers.dev/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="HNY 2027 — le grand HNY 2027 imprimé en négatif sur un fond d'encre">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@prisme">
+  <meta name="twitter:creator" content="@prisme">
+  <meta name="twitter:title" content="HNY 2027 — Billie Jean">
+  <meta name="twitter:description" content="Mets le son, appuie sur play — 2026 devient 2027.">
+  <meta name="twitter:image" content="https://hny2027.jeremy-saintprix.workers.dev/og.jpg">
+  <meta name="twitter:image:alt" content="HNY 2027 — le grand HNY 2027 imprimé en négatif sur un fond d'encre">
+
+  <!-- iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="HNY 2027">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f4ede4'/%3E%3Ctext x='32' y='47' font-family='Impact,Arial Narrow,sans-serif' font-size='40' text-anchor='middle' fill='%230a0a0a'%3E27%3C/text%3E%3Ccircle cx='51' cy='13' r='7' fill='%23dc1f3a'/%3E%3C/svg%3E">
+</head>
+<body>
+  <main class="card" id="card">
+    <canvas id="stage" aria-label="Carte de vœux 2027, shader audio-réactif"></canvas>
+
+    <!-- Texte réel, capturé par ultra-text (atlas SDF) puis imprimé par le shader -->
+    <h1 class="cap" id="cap26">2026</h1>
+    <div class="cap" id="cap27" aria-hidden="true">2027</div>
+    <div class="cap" id="capPrompt" aria-hidden="true">HNY</div>
+    <div class="cap" id="capSub" aria-hidden="true">merry singularity</div>
+
+    <button id="open" class="open" type="button" aria-label="Lancer le son">
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="label">play</span>
+    </button>
+
+    <!-- bascule light / dark — visible au repos et en pause -->
+    <button id="mode" class="mode" type="button" aria-label="Passer en mode sombre">
+      <svg class="i-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.1" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M12.95 3.05l-1.4 1.4M4.45 11.55l-1.4 1.4"/></g></svg>
+      <svg class="i-moon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M13.6 9.8A6 6 0 0 1 6.2 2.4a6.2 6.2 0 1 0 7.4 7.4z"/></svg>
+      <span class="mlabel">light</span>
+    </button>
+
+    <footer class="foot">
+      <p class="cred">musique · Bushwacka! — Billie Jean · <a href="https://bushwacka.bandcamp.com/" target="_blank" rel="noopener">Bushwacka</a></p>
+      <p class="links">
+        <a class="sig" href="https://theshaders.fr" target="_blank" rel="noopener">theshaders.fr</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a class="sig repo" href="https://github.com/prisme/hny2027" target="_blank" rel="noopener">github ↗</a>
+      </p>
+    </footer>
+
+    <div id="banner" class="banner" role="status"></div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
