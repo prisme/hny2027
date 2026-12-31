@@ -383,16 +383,35 @@ function advanceState(f) {
 async function startSound() {
   if (state !== 'idle') return
   try {
-    await audio.ensureAudio()
+    // ensureAudio est synchrone dans sa partie contexte + unlock : appelé dans le geste (iOS)
+    const ensure = audio.ensureAudio()
     // le morceau de la carte d'abord ; la boucle de démo en secours (hors-ligne, 404…)
     let dur = 0
-    if (song) dur = await audio.playUrl(song.file)
-    if (!dur) {
-      audio.startDemo()
-      status.source = 'demo'
+    if (song && song.stream) {
+      // long morceau : streaming <audio> — play() part dans le geste, pas de décodage géant
+      const started = audio.playStream(song.file)
+      await ensure
+      const r = await started
+      status.songMode = 'stream'
+      if (r.ok) {
+        dur = r.dur || 0
+        status.source = 'song'
+        if (r.dur) status.songDur = Math.round(r.dur * 100) / 100
+      } else {
+        audio.startDemo()
+        status.source = 'demo'
+      }
     } else {
-      status.source = 'song'
-      status.songDur = Math.round(dur * 100) / 100
+      await ensure
+      if (song) dur = await audio.playUrl(song.file)
+      status.songMode = 'buffer'
+      if (!dur) {
+        audio.startDemo()
+        status.source = 'demo'
+      } else {
+        status.source = 'song'
+        status.songDur = Math.round(dur * 100) / 100
+      }
     }
   } catch (err) {
     banner('Son indisponible : ' + ((err && err.message) || err))
@@ -868,6 +887,8 @@ async function boot() {
       status.songRoute = routePath
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
+      status.songMode = song.stream ? 'stream' : 'buffer'
+      if (song.stream) audio.prepareStream(song.file) // <audio preload> chaud avant le tap
       const cred = document.querySelector('.cred')
       if (cred && song.title && song.credit) {
         cred.textContent = 'musique · ' + song.title + ' · '

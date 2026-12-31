@@ -294,6 +294,80 @@ export function createAudio() {
     applyOutputGain()
   }
 
+  // ---- lecture en streaming : un élément <audio> au lieu de decodeAudioData pour les longs
+  // morceaux. Un fichier de 11 min décodé en buffer pèse ~240 Mo et bloque l'écran plusieurs
+  // secondes sur iPhone ; ici play() part dans le geste, la mémoire reste minime et le morceau
+  // joue en entier (loop). Le son passe par le même bus -> master -> analyse (MediaElementSource).
+  let streamEl = null
+  let streamNode = null
+  let streamGain = null
+
+  function prepareStream(url) {
+    if (streamEl && streamEl.dataset.src === url) return streamEl
+    if (streamEl) streamEl.remove()
+    const el = document.createElement('audio')
+    el.dataset.src = url
+    el.preload = 'auto'
+    el.loop = true
+    el.playsInline = true
+    el.setAttribute('playsinline', '')
+    el.style.display = 'none'
+    el.src = url
+    document.body.appendChild(el)
+    streamEl = el
+    streamNode = null
+    streamGain = null
+    return el
+  }
+
+  function playStream(url) {
+    const el = prepareStream(url)
+    stopSource()
+    const ctx = audio.ctx
+    if (ctx) {
+      try {
+        if (!streamNode) {
+          streamNode = ctx.createMediaElementSource(el)
+          streamGain = ctx.createGain()
+          streamGain.gain.value = 0.9
+        }
+        streamNode.connect(streamGain).connect(audio.bus)
+      } catch (err) {
+        console.warn('stream source', err)
+      }
+      if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    }
+    audio.cleanup = () => {
+      try { streamGain && streamGain.disconnect() } catch (err) { /* déjà débranché */ }
+      try { streamNode && streamNode.disconnect() } catch (err) { /* idem */ }
+      try { el.pause() } catch (err) { console.warn(err) }
+      // l'élément reste dans le DOM : un MediaElementSource ne se crée qu'une fois par élément
+    }
+    audio.source = 'song'
+    applyOutputGain()
+    return new Promise((resolve) => {
+      let settled = false
+      const done = (ok) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve({ ok, dur: Number.isFinite(el.duration) ? el.duration : 0 })
+      }
+      // la scène démarre dès les métadonnées (le son suit) ; optimiste au délai si pas d'erreur
+      const timer = setTimeout(() => done(!el.error), 6000)
+      el.addEventListener('loadedmetadata', () => done(true), { once: true })
+      el.addEventListener('playing', () => done(true), { once: true })
+      el.addEventListener('error', () => done(false), { once: true })
+      try {
+        const p = el.play() // SYNCHRONE dans le geste de l'utilisateur (règle iOS)
+        if (p && p.catch) p.catch((err) => { console.warn('stream play', err); done(false) })
+      } catch (err) {
+        console.warn('stream play', err)
+        done(false)
+      }
+    })
+  }
+
   // Morceau de la carte : fetch + decode + boucle sur le bus (même chemin audible que la démo).
   async function playUrl(url) {
     if (!audio.ctx) await ensureAudio()
@@ -416,6 +490,8 @@ export function createAudio() {
     startDemo,
     playFile,
     playUrl,
+    prepareStream,
+    playStream,
     stop: stopSource,
     state: () => (audio.ctx ? audio.ctx.state : 'none'),
     frame,

@@ -49,7 +49,7 @@ To rebuild it, run `node tools/scan_track.mjs <wav> --bpm 122.94` for the grid, 
 
 The track is copyrighted. The credit and the link to Giegling are on the card and here; wider use is a conversation with the label.
 
-Branch `billie-jean` adds a second route, `/billie-jean` (`billie-jean.html`, same app and bundle): the card runs **Bushwacka! — Billie Jean** (the [remix](https://youtu.be/oDXw_q2K1mE) of Michael Jackson, via Discogs/Bandcamp) from top to bottom, the whole 11:25 looped — `public/songs/billie-jean.json` + `billie-jean.m4a` (AAC 128 kbps, 11 MB, ~128.65 bpm). The manifest is picked from `location.pathname` in `src/main.js`, and the footer credit is read from it; the build is multi-page (`vite.config.js`).
+Branch `billie-jean` adds a second route, `/billie-jean` (`billie-jean.html`, same app and bundle): the card runs **Bushwacka! — Billie Jean** (the [remix](https://youtu.be/oDXw_q2K1mE) of Michael Jackson, via Discogs/Bandcamp) from top to bottom, the whole 11:25 looped — `public/songs/billie-jean.json` + `billie-jean.m4a` (AAC 128 kbps, 11 MB, ~128.65 bpm). The manifest is picked from `location.pathname` in `src/main.js`, and the footer credit is read from it; the build is multi-page (`vite.config.js`). That track is long, so the manifest sets `"stream": true`: the card plays it through a hidden `<audio>` element (MediaElementSource into the same bus and analysis) instead of `decodeAudioData` — a tap starts within milliseconds and memory stays low, where decoding 685 s into a buffer would weigh ~240 MB and stall the screen. The main card keeps the decoded buffer loop.
 
 ## Test hooks
 
