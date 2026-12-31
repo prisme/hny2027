@@ -3,6 +3,8 @@
   "name": "hny2027",
   "compatibility_date": "2026-12-30",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    // /billie-jean, /autre-slug… : index.html (la carte lit le slug dans location.pathname)
+    "not_found_handling": "single-page-application"
   }
 }

@@ -49,7 +49,17 @@ To rebuild it, run `node tools/scan_track.mjs <wav> --bpm 122.94` for the grid, 
 
 The track is copyrighted. The credit and the link to Giegling are on the card and here; wider use is a conversation with the label.
 
-Branch `billie-jean` adds a second route, `/billie-jean` (`billie-jean.html`, same app and bundle): the card runs **Bushwacka! — Billie Jean** (the [remix](https://youtu.be/oDXw_q2K1mE) of Michael Jackson, via Discogs/Bandcamp) from top to bottom, the whole 11:25 looped — `public/songs/billie-jean.json` + `billie-jean.m4a` (AAC 128 kbps, 11 MB, ~128.65 bpm). The manifest is picked from `location.pathname` in `src/main.js`, and the footer credit is read from it; the build is multi-page (`vite.config.js`). That track is long, so the manifest sets `"stream": true`: the card plays it through a hidden `<audio>` element (MediaElementSource into the same bus and analysis) instead of `decodeAudioData` — a tap starts within milliseconds and memory stays low, where decoding 685 s into a buffer would weigh ~240 MB and stall the screen. The main card keeps the decoded buffer loop.
+Other tracks are more routes on the same app. `public/songs/index.json` is the catalogue: each entry has an `id`, which is also its route (`/billie-jean` for `billie-jean`, `/` for the first entry, anything unknown falls back to the first one). Every entry carries its own **accent ink** (`accent`, default red `#dc1f3a`): it feeds the CSS (`--hot`, `--ember`) and the shaders (red accents in the field, the misregistration ghost, the button halo), so a track can look different without touching code. Long tracks (> 90 s) set `"stream": true` and play through a hidden `<audio>` element (MediaElementSource into the same bus and analysis) instead of `decodeAudioData`; short loops keep the decoded buffer. Cloudflare serves unknown paths with `index.html` (`not_found_handling: "single-page-application"`), so a new slug needs no new HTML page.
+
+One command adds a track:
+
+```sh
+node tools/add_track.mjs https://youtu.be/… --id my-track --accent "#2b5cff" --credit "Label" --creditUrl https://…
+```
+
+It downloads with `yt-dlp` (raw files stay in `tracks-src/`), transcodes to AAC 128 kbps, measures the bpm with `scan_track.mjs`, writes `public/songs/<id>.m4a` and appends the catalogue entry. Then: `git checkout -b <id>`, commit, `npm run deploy` → the card lives at `/my-track`. Preview any accent without a rebuild with `?accent=2b5cff`.
+
+Two tracks are in the catalogue: **Traumprinz — Believe** on `/` (red) and **Bushwacka! — Billie Jean** on `/billie-jean` (blue `#2b5cff`, the whole 11:25 remix from top to bottom, streamed and looped).
 
 ## Test hooks
 
@@ -59,19 +69,19 @@ Branch `billie-jean` adds a second route, `/billie-jean` (`billie-jean.html`, sa
 - `?tilt=x,y` forces the tilt vector.
 - `?prompt=Text` / `?sub=Text` replace the prompt title and subtitle.
 - `?theme=light|dark` forces the theme on load.
+- `?accent=HexColor` previews another accent ink without editing the catalogue.
 - `window.__hny` gives live state (stage, error, state, trans, features, tempo, fps…).
 
 ## Files
 
 ```
 index.html                 canvas, captured text, buttons, links
-billie-jean.html           the /billie-jean route (same page, Bushwacka! track)
 src/main.js                WebGPU boot, pipelines, masks, state, loop
 src/audio.js, tempo.js     audio from INKDROP, tempo tracking
 src/style.css              layout, themes, micro-UI
 src/shaders/               print, mask, reserve, seed, update, dots, common
-public/                    dsp.wasm, looped track, og.jpg, icon, _headers
-tools/                     scan_track.mjs, make_song.py, beats_near.mjs
+public/                    dsp.wasm, songs/ (catalogue + m4a), og.jpg, icon, _headers
+tools/                     add_track.mjs, scan_track.mjs, make_song.py, beats_near.mjs
 docs/                      the screenshots above
 ```
 

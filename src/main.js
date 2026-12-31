@@ -68,15 +68,30 @@ function banner(msg) {
 
 /* ---------------------------------------------------------------- palette */
 const THEMES = {
-  light: { paper: [244, 237, 228], ink: [10, 10, 10], hot: [220, 31, 58] },
-  dark: { paper: [10, 10, 10], ink: [244, 237, 228], hot: [220, 31, 58] },
+  light: { paper: [244, 237, 228], ink: [10, 10, 10] },
+  dark: { paper: [10, 10, 10], ink: [244, 237, 228] },
+}
+// encre d'accent (rouge par défaut) : chaque morceau apporte la sienne (manifeste, champ accent)
+let accentRgb = [220, 31, 58]
+const ACCENT_Q = qs.get('accent') // ?accent=2b5cff pour essayer une couleur sans rebuild
+function setAccent(hex) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim())
+  if (!m) return
+  const h = m[1].toLowerCase()
+  const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))
+  accentRgb = rgb
+  const ember = rgb.map((v) => Math.round(v + (255 - v) * 0.3)).map((v) => v.toString(16).padStart(2, '0')).join('')
+  const root = document.documentElement.style
+  root.setProperty('--hot', '#' + h)
+  root.setProperty('--ember', '#' + ember)
+  if (device) updateDotsUniform()
 }
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 // mode clair / sombre : par défaut on suit le système ; le bouton en haut à droite (ou ?theme=)
 // force l'un des deux (data-theme sur <html> → variables CSS + palette WebGPU).
 let themePref = (qs.get('theme') === 'light' || qs.get('theme') === 'dark') ? qs.get('theme') : null // null = suit le système
 const themeName = () => themePref || (darkQuery.matches ? 'dark' : 'light')
-const theme = () => THEMES[themeName()]
+const theme = () => ({ ...THEMES[themeName()], hot: accentRgb })
 const modeBtn = document.getElementById('mode')
 function applyTheme() {
   const name = themeName()
@@ -876,15 +891,16 @@ async function boot() {
   device.queue.writeBuffer(resBuf, 0, new Float32Array([MASK_W, MASK_H, 0, 0]))
 
   // ---- morceau de la carte (crédit dans le pied de page)
-  // Routes : /billie-jean (billie-jean.html) a son propre manifeste — même carte, autre morceau.
+  // Catalogue unique (songs/index.json) : le slug du chemin choisit l'entrée — /billie-jean pour
+  // l'id « billie-jean », / pour la première entrée. Toute route inconnue retombe sur la première.
   try {
-    const routePath = location.pathname.replace(/\/+$/, '') || '/'
-    const manifest = routePath === '/billie-jean' || routePath === '/billie-jean.html' ? './songs/billie-jean.json' : './songs/index.json'
-    const list = await (await fetch(manifest, { cache: 'no-store' })).json()
+    const slug = (location.pathname.split('/').filter(Boolean)[0] || '').replace(/\.html$/, '')
+    const list = await (await fetch('./songs/index.json', { cache: 'no-store' })).json()
     if (Array.isArray(list) && list.length) {
-      song = list[0]
+      song = list.find((s) => s.id === slug) || list[0]
       status.song = song.title
-      status.songRoute = routePath
+      status.songRoute = slug ? '/' + slug : '/'
+      setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
       const disc = await fetch('./' + song.file, { cache: 'no-store' })
       status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
       status.songMode = song.stream ? 'stream' : 'buffer'

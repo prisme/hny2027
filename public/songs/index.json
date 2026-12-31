@@ -1,15 +1,32 @@
 [
   {
     "id": "believe",
+    "route": "/",
     "title": "Traumprinz — Believe",
-    "artist": "Giegling",
+    "artist": "Traumprinz",
     "credit": "Giegling.net",
     "creditUrl": "https://giegling.net",
     "sourceUrl": "https://youtu.be/TQKV_CG_4Ns",
+    "accent": "#dc1f3a",
     "bpm": 122.94,
     "beats": 60,
     "start": 318.357,
     "secs": 29.28,
     "file": "songs/traumprinz-believe.m4a"
+  },
+  {
+    "id": "billie-jean",
+    "route": "/billie-jean",
+    "title": "Bushwacka! — Billie Jean",
+    "artist": "Bushwacka!",
+    "credit": "Bushwacka",
+    "creditUrl": "https://bushwacka.bandcamp.com/",
+    "sourceUrl": "https://youtu.be/oDXw_q2K1mE",
+    "accent": "#2b5cff",
+    "bpm": 128.65,
+    "start": 0,
+    "stream": true,
+    "secs": 685.01,
+    "file": "songs/billie-jean.m4a"
   }
 ]

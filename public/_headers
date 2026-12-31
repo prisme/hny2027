@@ -15,17 +15,8 @@
 /songs/index.json
   Cache-Control: no-cache
 
-/songs/billie-jean.json
-  Cache-Control: no-cache
-
 /songs/*.m4a
   Cache-Control: public, max-age=86400
-
-/billie-jean
-  Cache-Control: no-cache
-
-/billie-jean.html
-  Cache-Control: no-cache
 
 /og.jpg
   Cache-Control: public, max-age=86400
