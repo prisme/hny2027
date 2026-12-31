@@ -96,10 +96,24 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let energy = 0.30 * bass + 0.34 * mid + 0.20 * treb + 0.16 * level;
   let trans = clamp(pr.trans, 0.0, 1.0);
 
+  // ---- FX de la bascule 26 -> 27 : explosion d'encre depuis l'annee. Un front part du centre du
+  // compteur, inverse le champ derriere lui (negatif plein ecran) et reframe le champ (punch-in,
+  // rotation, glissade). Tout est pilote par trans : c'est synchro avec le roulis des chiffres.
+  let cD = vec2f(0.0, 0.10 / max(pr.aspect, 0.01)); // centre de l'annee (uvc.y ~ 0.40)
+  let rD = length(q - cD);
+  let tb = smoothstep(0.0, 0.035, trans) * (1.0 - smoothstep(0.60, 1.0, trans)); // enveloppe du burst
+  let shockR = 0.06 + 1.50 * pow(clamp(trans / 0.92, 0.0, 1.0), 0.72); // rayon du front
+  let shockW = 0.065 + 0.14 * trans;
+  let front = exp(-pow((rD - shockR) / shockW, 2.0)) * tb; // front d'onde
+  let behind = (1.0 - smoothstep(shockR - shockW * 1.15, shockR - shockW * 0.05, rD)) * tb; // disque parcouru
+  let invAmt = clamp(behind * 1.25, 0.0, 1.0); // negatif du champ derriere le front
+  let zoom = 1.0 + 0.17 * tb; // punch-in du champ (reframe)
+  let qf = rot2(q - cD, 0.055 * tb) * zoom + cD + vec2f(0.0, 0.04 * tb);
+
   // ---- champ abstrait : encre qui coule, réactive au son
   let pt = vec2f((fr.pointer.x - 0.5) * pr.aspect, (0.5 - fr.pointer.y));
   let tt = t * (0.30 + 0.34 * tempo * lock + 0.08 * level);
-  let flow = q * 1.45 + pt * 0.38;
+  let flow = qf * 1.45 + pt * 0.38 + normalize(q - cD + vec2f(1e-4)) * 0.24 * front;
   let w1 = fbm(flow + vec2f(0.0, tt * 0.35), 4);
   let w2 = fbm(flow * 1.65 + vec2f(w1 * 1.1 + tt * 0.22, -tt * 0.18), 4);
   let amp = 0.50 + 0.55 * bass + 0.30 * pulse * lock;
@@ -107,7 +121,7 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let n01 = clamp(0.5 + 0.8 * f, 0.0, 1.0);
 
   // anneau de beat : un front qui part du centre à chaque temps, déformé par le flux
-  let rq = length(q + vec2f(w2, w1) * 0.09);
+  let rq = length(qf + vec2f(w2, w1) * 0.09);
   let rr = 0.06 + 0.66 * phase;
   let ring = exp(-pow((rq - rr) / 0.055, 2.0)) * (0.20 + 0.80 * pulse * lock) * pr.extra2.w; // attend le cue
 
@@ -144,11 +158,11 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // ---- champ d'encre abstrait (le fond passe partout : pas de réserve)
   let lvl = clamp(pr.level, 0.0, 1.0);
-  var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * lvl + 0.55 * ring + 0.07 * energy);
+  var covInk = smoothstep(0.50, 0.84, n01 + 0.12 * lvl + 0.55 * ring + 0.07 * energy + 1.05 * front);
   covInk = clamp(covInk * (0.45 + 0.55 * pr.gain), 0.0, 1.0);
   let f2 = fbm(flow * 2.2 + vec2f(w1 * 1.4 - tt * 0.30, w2 * 1.2 + 0.9), 4);
   let n02 = clamp(0.5 + 0.8 * f2, 0.0, 1.0);
-  let covHot = smoothstep(0.69, 0.89, n02 + 0.20 * treb + 0.10 * pulse * lock + 0.06 * mid);
+  let covHot = smoothstep(0.69, 0.89, n02 + 0.20 * treb + 0.10 * pulse * lock + 0.06 * mid + 0.55 * front);
 
   // ---- impression : encres plates + tramage ordonné
   let shade = mix(pr.cpaper.rgb, pr.cink.rgb, 0.42);
@@ -165,7 +179,10 @@ fn shader_fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   // typo : fantôme rouge sous la lettre, puis découpe négative
   col = lay(col, pr.chot.rgb, gA);
-  col = mix(col, colI, tA);
+  let colField = col; // champ normal (fantôme compris)
+  let colT = mix(colField, colI, tA); // typo en négatif
+  let colNeg = mix(colI, colField, tA); // négatif global (champ inversé, typo en positif)
+  col = mix(colT, colNeg, invAmt); // explosion 26 -> 27 : inversion derrière le front
 
   // ---- poussière d'encre du compteur : les points suivent le roulis des chiffres (retard + fondu)
   let pt2 = vec2i(clamp(vec2i(center), vec2i(0), vec2i(i32(res.x) - 1, i32(res.y) - 1)));

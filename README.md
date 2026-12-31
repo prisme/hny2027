@@ -33,6 +33,8 @@ Sound is analysed by a Blood wasm module (`public/dsp.wasm`) taken from the [INK
 
 The year is real text: Anton in the DOM, captured by ultra-text into an SDF atlas. `mask.wgsl` turns it into coverage textures and rebuilds the masks every frame, so each glyph can move and stay sharp. Inside the letters, `print.wgsl` shows the negative of the field (paper and ink swap, red stays red) with a red ghost offset by 2 px. No window, no frame: the dither runs straight under the type.
 
+The 6→7 flip is also where the field lets go: `print.wgsl` fires an ink explosion from the counter's centre, driven by `trans` so it rides the roll. A shock front (a gaussian ring, loaded with ink and accent) runs out to the edges, inverting the field behind it into a full negative (paper and ink swapped, the accent kept) before the envelope fades back to normal by the time the printed 7 lands, and the field reframes meanwhile: a 17 % punch-in, a few degrees of rotation and a slight slide, all settling before `trans` reaches 1.
+
 For the 6 to 7, the printed glyphs of the 6 roll through the cell while `seed.wgsl` drops dots from the resting masks. `update.wgsl` swirls them around the centre of the digit, driven only by `trans` (no state), and `dots.wgsl` gives each dot its own paper halo, composited with max blending. When the roll ends the printed 7 takes over. The hard switches sit at trans 0.075 and 0.945.
 
 One tilt vector drives the card: gyro on iPhone (permission asked inside the tap, pointer fallback) or the mouse on desktop. It's damped on the field (0.38) and stays full on the type: parallax of ±9/±6 px, a 6.5 px bounce and a 1.6 % swell per digit on the kick, a small shake on the snare. Nothing else moves the type.
