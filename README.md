@@ -88,7 +88,7 @@ src/style.css              layout, themes, micro-UI
 src/shaders/               print, mask, reserve, seed, update, dots, common
 public/                    dsp.wasm, songs/ (catalogue + m4a), og.jpg, icon, _headers
 tools/                     add_track.mjs, scan_track.mjs, make_song.py, beats_near.mjs
-docs/                      the screenshots above + reel-hny2027.mp4 (blood) and reel-hny2027-cream.mp4 (crème) — 1080×1920, 30 fps, 14 s
+docs/                      the screenshots above + reels (1080×1920, 30 fps): reel-hny2027.mp4 (blood, 14 s), reel-hny2027-cream.mp4 (crème, 14 s), reel-hny2027-colors-dark.mp4 (montage rouge → bleu → vert, dark, 15.9 s)
 ```
 
 ## Status
