@@ -43,6 +43,12 @@
   <main class="card" id="card">
     <canvas id="stage" aria-label="Carte de vœux 2027, shader audio-réactif"></canvas>
 
+    <!-- écran de chargement (boot) : s'efface dès que la scène est prête -->
+    <div id="loader" class="loader" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="ltext">loading</span>
+    </div>
+
     <!-- Texte réel, capturé par ultra-text (atlas SDF) puis imprimé par le shader -->
     <h1 class="cap" id="cap26">2026</h1>
     <div class="cap" id="cap27" aria-hidden="true">2027</div>

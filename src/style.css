@@ -80,6 +80,40 @@ canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display:
   text-size-adjust: none;
 }
 
+/* écran de chargement du boot */
+.loader {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  transition: opacity 0.4s ease;
+}
+.loader.gone { opacity: 0; pointer-events: none; }
+.loader .spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  border-top-color: var(--hot);
+  animation: spin 0.8s linear infinite;
+}
+.loader .ltext {
+  font: 600 10px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .loader .spinner { animation-duration: 2.4s; }
+}
+
 /* Prompt micro-UI : pastille + égaliseur animé + halo */
 .open {
   position: absolute;
@@ -130,6 +164,9 @@ canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display:
 /* pause : les barres se figent basses, le libellé redevient « play » */
 .open.paused .bars i { animation: none; transform: scaleY(0.3); opacity: 0.5; }
 .open.paused { animation: none; }
+/* démarrage en cours (audio pas encore prêt) : le bouton attend, sans halo */
+.open.loading { animation: none; cursor: progress; }
+.open.loading .bars i { animation: none; transform: scaleY(0.25); opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) {
   .open { animation: none; }
   .open .bars i { animation: none; transform: scaleY(0.6); }

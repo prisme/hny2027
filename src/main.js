@@ -28,6 +28,8 @@ const canvas = document.getElementById('stage')
 const cap26El = document.getElementById('cap26')
 const cap27El = document.getElementById('cap27')
 const openBtn = document.getElementById('open')
+const loaderEl = document.getElementById('loader')
+const showLoader = (on) => { if (loaderEl) loaderEl.classList.toggle('gone', !on) }
 const bannerEl = document.getElementById('banner')
 
 const status = {
@@ -436,8 +438,11 @@ function advanceState(f) {
   status.trans = trans
 }
 
+let starting = false // démarrage en cours : un seul startSound à la fois (double-tap sur play)
 async function startSound() {
-  if (state !== 'idle') return
+  if (state !== 'idle' || starting) return
+  starting = true
+  setBtnMode('loading')
   try {
     // ensureAudio est synchrone dans sa partie contexte + unlock : appelé dans le geste (iOS)
     const ensure = audio.ensureAudio()
@@ -470,9 +475,12 @@ async function startSound() {
       }
     }
   } catch (err) {
+    starting = false
+    setBtnMode('prompt')
     banner('Son indisponible : ' + ((err && err.message) || err))
     return
   }
+  starting = false
   prevBar = audio.tempo().bar
   setState('intro')
   setBtnMode('playing')
@@ -608,9 +616,11 @@ let veiled = false
 let veilTimer = 0
 function setBtnMode(mode) {
   // 'prompt' (avant le premier tap) | 'playing' | 'paused'
-  openLabel.textContent = mode === 'playing' ? 'pause' : 'play'
+  openLabel.textContent = mode === 'playing' ? 'pause' : mode === 'loading' ? 'loading' : 'play'
   openBtn.classList.toggle('paused', mode === 'paused')
-  openBtn.setAttribute('aria-label', mode === 'playing' ? 'Mettre le son en pause' : 'Lancer le son')
+  openBtn.classList.toggle('loading', mode === 'loading')
+  openBtn.setAttribute('aria-busy', mode === 'loading' ? 'true' : 'false')
+  openBtn.setAttribute('aria-label', mode === 'playing' ? 'Mettre le son en pause' : mode === 'loading' ? 'Chargement du son' : 'Lancer le son')
 }
 function veilBtn() {
   clearTimeout(veilTimer)
@@ -1067,6 +1077,7 @@ async function boot() {
     status.trans = trans
   }
 
+  showLoader(false)
   lastNow = performance.now()
   rafId = requestAnimationFrame(tick)
 }
