@@ -1048,8 +1048,13 @@ async function boot() {
           o.textContent = s.title
           routeSel.appendChild(o)
         }
-        routeSel.value = song.hidden ? '' : song.route || '/' + song.id
-        if (song.hidden) { const rb = document.getElementById('routeBox'); if (rb) rb.style.display = 'none' }
+        // le mode micro (route /micro) est proposé dans le select même s'il n'est pas au catalogue
+        const om = document.createElement('option')
+        om.value = '/micro'
+        om.textContent = 'micro — en direct'
+        routeSel.appendChild(om)
+        routeSel.value = song.mic ? '/micro' : song.hidden ? '' : song.route || '/' + song.id
+        if (song.hidden && !song.mic) { const rb = document.getElementById('routeBox'); if (rb) rb.style.display = 'none' }
       }
       setPalette(song) // papier / encre éventuels du morceau (paper, ink, darkPaper, darkInk)
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
