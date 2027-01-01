@@ -450,7 +450,14 @@ async function startSound() {
     const ensure = audio.ensureAudio()
     // le morceau de la carte d'abord ; la boucle de démo en secours (hors-ligne, 404…)
     let dur = 0
-    if (song && song.stream) {
+    if (song && song.mic) {
+      // micro : permission + flux en direct (analysé, jamais renvoyé aux enceintes)
+      await ensure
+      const r = await audio.startMic()
+      status.source = 'mic'
+      status.songMode = 'mic'
+      if (!r || !r.ok) throw new Error('micro indisponible')
+    } else if (song && song.stream) {
       // long morceau : streaming <audio> — play() part dans le geste, pas de décodage géant
       const started = audio.playStream(song.file)
       await ensure
@@ -1004,7 +1011,12 @@ async function boot() {
     const slug = (location.pathname.split('/').filter(Boolean)[0] || '').replace(/\.html$/, '')
     const list = await (await fetch('./songs/index.json', { cache: 'no-store' })).json()
     if (Array.isArray(list) && list.length) {
-      song = list.find((s) => s.id === slug) || list[0]
+      // route cachée /micro : le shader réagit au micro en direct (pas de morceau)
+      const MIC = slug === 'micro'
+      song = MIC
+        ? { id: 'micro', route: '/micro', title: 'Micro en direct', artist: '', credit: 'ton micro', creditUrl: '#', accent: '#b16bff', sub: 'ta voix en direct', hidden: true, mic: true }
+        : list.find((s) => s.id === slug) || list[0]
+      status.mic = !!song.mic
       status.song = song.title
       status.songRoute = slug ? '/' + slug : '/'
       // select des routes : un morceau par entrée du catalogue
@@ -1024,12 +1036,16 @@ async function boot() {
       setAccent(ACCENT_Q || song.accent) // encre d'accent du morceau (CSS + shaders)
       calm = Math.max(0.2, Math.min(1, Number(qs.get('calm') ?? song.calm ?? 1)))
       status.calm = calm
-      const disc = await fetch('./' + song.file, { cache: 'no-store' })
-      status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
-      status.songMode = song.stream ? 'stream' : 'buffer'
-      cueT = Number(song.cue) > 0 ? Number(song.cue) : 0
-      status.cue = cueT
-      if (song.stream) audio.prepareStream(song.file) // <audio preload> chaud avant le tap
+      if (song.mic) {
+        status.songMode = 'mic'
+      } else {
+        const disc = await fetch('./' + song.file, { cache: 'no-store' })
+        status.songBytes = disc.ok ? Number(disc.headers.get('content-length')) || 0 : 0
+        status.songMode = song.stream ? 'stream' : 'buffer'
+        cueT = Number(song.cue) > 0 ? Number(song.cue) : 0
+        status.cue = cueT
+        if (song.stream) audio.prepareStream(song.file) // <audio preload> chaud avant le tap
+      }
       const cred = document.querySelector('.cred')
       if (cred && song.title && song.credit) {
         cred.textContent = 'musique · ' + song.title + ' · '

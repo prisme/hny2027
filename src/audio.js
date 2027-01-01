@@ -42,7 +42,7 @@ export function createAudio() {
 
   function applyOutputGain() {
     if (!audio.master) return
-    const silent = audio.muted || audio.source == null
+    const silent = audio.muted || audio.source == null || audio.source === 'mic' // micro : analyse seulement, pas de retour (larsen)
     audio.master.gain.setTargetAtTime(silent ? 0 : 0.55, audio.ctx.currentTime, 0.02)
   }
 
@@ -432,6 +432,42 @@ export function createAudio() {
     }
   }
 
+  // Mode micro : l'entrée du micro alimente le bus (analysé par le tap SPN), mais le master
+  // reste muet pour éviter tout larsen. Nécessite HTTPS + permission (geste utilisateur).
+  async function startMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('micro indisponible')
+    if (!audio.ctx) await ensureAudio()
+    const ctx = audio.ctx
+    stopSource()
+    let stream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        video: false,
+      })
+    } catch (err) {
+      throw new Error('micro refusé')
+    }
+    const src = ctx.createMediaStreamSource(stream)
+    src.connect(audio.bus)
+    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    audio.source = 'mic'
+    audio.cleanup = () => {
+      try {
+        stream.getTracks().forEach((t) => t.stop())
+      } catch (err) {
+        console.warn(err)
+      }
+      try {
+        src.disconnect()
+      } catch (err) {
+        console.warn(err)
+      }
+    }
+    applyOutputGain()
+    return { ok: true }
+  }
+
   // Appelé chaque frame : ar_frame -> 7 features ; tempo tracker -> phase / bar.
   function frame(dt, now) {
     const audioNow = audio.ctx ? audio.ctx.currentTime : 0
@@ -492,6 +528,7 @@ export function createAudio() {
     playUrl,
     prepareStream,
     playStream,
+    startMic,
     position: () => (streamEl && !streamEl.paused ? streamEl.currentTime : streamEl ? streamEl.currentTime : 0),
     stop: stopSource,
     state: () => (audio.ctx ? audio.ctx.state : 'none'),
