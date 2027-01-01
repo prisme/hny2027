@@ -1071,7 +1071,8 @@ async function boot() {
         if (song.stream) audio.prepareStream(song.file) // <audio preload> chaud avant le tap
       }
       const cred = document.querySelector('.cred')
-      if (cred && song.title && song.credit) {
+      if (cred && song.mic) cred.style.display = 'none' // mode micro : pas de ligne crédit « ton micro »
+      if (cred && song.title && song.credit && !song.mic) {
         cred.textContent = 'musique · ' + song.title + ' · '
         const a = document.createElement('a')
         a.href = song.creditUrl || '#'
