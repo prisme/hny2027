@@ -79,6 +79,9 @@ let accentRgb = [220, 31, 58]
 // « calme » du champ par morceau (manifeste) : 1 = réglage nominal, plus bas = encre plus posée
 // (dérive du champ ralentie, réponse à la basse / au pulse adoucie, mouvement de typo réduit)
 let calm = 1
+// porte de silence : niveau lissé -> 0 quand il n'y a plus de signal (silence, micro au repos).
+// Sans signal, la scène se pose : plus d'ondes de beat, pulses et typo au ralenti, champ apaisé.
+let quiet = 1
 let emberRgb = [255, 66, 84]
 const palette = { light: { paper: null, ink: null }, dark: { paper: null, ink: null } }
 const ACCENT_Q = qs.get('accent') // ?accent=0c50ff pour essayer une couleur sans rebuild
@@ -406,7 +409,7 @@ function advanceState(f) {
   const elapsed = animT - stateT
   if (state === 'intro') {
     const tp = audio.tempo()
-    const beat = f[4]
+    const beat = f[4] * quiet // silence : pas de bascule sur du bruit de fond
     // on laisse le morceau s'installer : 2 s de plus avant de pouvoir basculer
     const hold = 1.7 + INTRO_DELAY
     let fire = false
@@ -747,6 +750,10 @@ function tick(now) {
       SIM_F[6] = 0.4 + 0.1 * Math.sin(animT)
       tp = { tempo: 1, phase: ph, bar: (animT * 0.5) % 1, locked: true, bpm: 120 }
     }
+    // porte de silence : attaque rapide quand le son revient, retombée douce quand il s'en va
+    const quietTgt = smooth01(0.02, 0.08, f[0])
+    quiet += (quietTgt - quiet) * Math.min(1, dt * (quietTgt < quiet ? 2.5 : 8))
+    status.quiet = +quiet.toFixed(2)
     status.features = { level: +f[0].toFixed(3), bass: +f[1].toFixed(3), mid: +f[2].toFixed(3), treble: +f[3].toFixed(3), beat: +f[4].toFixed(3) }
     status.tempo = { phase: +tp.phase.toFixed(3), bar: +tp.bar.toFixed(3), tempo: +tp.tempo.toFixed(3), locked: tp.locked, bpm: tp.bpm }
     status.locked = tp.locked
@@ -776,10 +783,10 @@ function tick(now) {
     status.imp = [+kickEnv.toFixed(2), +snareEnv.toFixed(2)]
     status.actx = audio.state()
     beatHead = (beatHead + 1) % BEAT_N
-    beatRing[beatHead] = Math.min(1.5, f[4]) * calm // le mouvement de typo hérite du calme
+    beatRing[beatHead] = Math.min(1.5, f[4]) * calm * quiet // typo : hérite du calme et de la porte de silence
     beatTime[beatHead] = animT
     snareHead = (snareHead + 1) % BEAT_N
-    snareRing[snareHead] = snareEnv * calm
+    snareRing[snareHead] = snareEnv * calm * quiet
     snareTime[snareHead] = animT
     const motion = computeTypoMotion()
     status.motion = [+motion[0].toFixed(2), +motion[1].toFixed(2), +motion[2].toFixed(4), +motion[3].toFixed(4)]
@@ -823,9 +830,11 @@ function tick(now) {
     status.promptVis = +promptVis.toFixed(2)
 
     const th = theme()
+    // silence : features et verrou de tempo éteints, champ apaisé (le calme du morceau × porte)
+    const calmEff = calm * (0.45 + 0.55 * quiet)
     paramData.set([
-      f[0], f[1], f[2], f[3], f[4], f[5], f[6],
-      tp.tempo, tp.phase, tp.bar,
+      f[0] * quiet, f[1] * quiet, f[2] * quiet, f[3] * quiet, f[4] * quiet, f[5] * quiet, f[6] * quiet,
+      tp.tempo * quiet, tp.phase, tp.bar,
       trans, 1.0, 0.0, W / H,
       trans > 0.07 && trans < 0.945 ? 1.0 : 0.0, // points du compteur entre les deux bascules nettes
       DEBUG_MASK === 'mask' ? 1 : DEBUG_MASK === 'colors' ? 2 : DEBUG_MASK === 'parts' ? 3 : 0,
@@ -840,7 +849,7 @@ function tick(now) {
       else if (state !== 'idle' && state !== 'intro') cueOpen = true
     }
     const ringGate = cueT > 0 ? (cueOpen ? 1 : 0) : 1
-    paramData.set([calm, sweepPos, promptVis, ringGate], 32) // extra2 : x = calme du champ, y = balayage année, z = balayage prompt, w = onde
+    paramData.set([calmEff, sweepPos, promptVis, ringGate], 32) // extra2 : x = calme effectif du champ, y = balayage année, z = balayage prompt, w = onde
     device.queue.writeBuffer(paramBuf, 0, paramData)
 
     const count = cols * rows * 2 // 2 particules par cellule : point du 6 (sort) + point du 7 (entre)
