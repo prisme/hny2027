@@ -1033,7 +1033,7 @@ async function boot() {
       // route cachée /micro : le shader réagit au micro en direct (pas de morceau)
       const MIC = slug === 'micro'
       song = MIC
-        ? { id: 'micro', route: '/micro', title: 'Micro en direct', artist: '', credit: 'ton micro', creditUrl: '#', accent: '#b16bff', sub: 'ta voix en direct', hidden: true, mic: true }
+        ? { id: 'micro', route: '/micro', title: 'Micro en direct', artist: '', credit: 'ton micro', creditUrl: '#', accent: '#b16bff', sub: 'le son en direct', hidden: true, mic: true }
         : list.find((s) => s.id === slug) || list[0]
       status.mic = !!song.mic
       status.song = song.title
