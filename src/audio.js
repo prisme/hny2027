@@ -436,9 +436,8 @@ export function createAudio() {
   // reste muet pour éviter tout larsen. Nécessite HTTPS + permission (geste utilisateur).
   async function startMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('micro indisponible')
-    if (!audio.ctx) await ensureAudio()
-    const ctx = audio.ctx
-    stopSource()
+    // getUserMedia AVANT tout await : Safari iOS refuse (NotAllowedError) s'il n'est pas appelé
+    // directement dans le geste de l'utilisateur.
     let stream
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -446,8 +445,14 @@ export function createAudio() {
         video: false,
       })
     } catch (err) {
-      throw new Error('micro refusé')
+      const name = (err && err.name) || ''
+      const e = new Error(name === 'NotFoundError' || name === 'DevicesNotFoundError' ? 'aucun micro détecté' : 'micro refusé')
+      e.name = name
+      throw e
     }
+    if (!audio.ctx) await ensureAudio()
+    const ctx = audio.ctx
+    stopSource()
     const src = ctx.createMediaStreamSource(stream)
     src.connect(audio.bus)
     if (ctx.state !== 'running') ctx.resume().catch(() => {})

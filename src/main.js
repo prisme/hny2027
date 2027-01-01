@@ -451,9 +451,10 @@ async function startSound() {
     // le morceau de la carte d'abord ; la boucle de démo en secours (hors-ligne, 404…)
     let dur = 0
     if (song && song.mic) {
-      // micro : permission + flux en direct (analysé, jamais renvoyé aux enceintes)
-      await ensure
+      // micro : permission + flux en direct (analysé, jamais renvoyé aux enceintes).
+      // startMic() est appelé SANS await préalable : getUserMedia doit partir dans le geste (iOS).
       const r = await audio.startMic()
+      await ensure
       status.source = 'mic'
       status.songMode = 'mic'
       if (!r || !r.ok) throw new Error('micro indisponible')
@@ -486,7 +487,14 @@ async function startSound() {
   } catch (err) {
     starting = false
     setBtnMode('prompt')
-    banner('Son indisponible : ' + ((err && err.message) || err))
+    if (song && song.mic) {
+      const n = (err && err.name) || ''
+      banner(
+        n === 'NotAllowedError' || /refus/i.test(String(err && err.message))
+          ? 'Micro refusé : autorise le micro dans aA › Réglages du site (ou Réglages › Safari › Microphone), puis retape play'
+          : 'Micro indisponible : ' + ((err && err.message) || err)
+      )
+    } else banner('Son indisponible : ' + ((err && err.message) || err))
     return
   }
   starting = false
