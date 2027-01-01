@@ -20,7 +20,7 @@ export function createAudio() {
 
   const tracker = new TempoTracker()
   const feats = new Float32Array(7) // level, bass, mid, treble, beat, flux, centroid
-  const audio = { ctx: null, bus: null, master: null, source: null, cleanup: null, spn: null, muted: false }
+  const audio = { ctx: null, bus: null, master: null, source: null, cleanup: null, spn: null, muted: false, mic: false }
   const info = { ready: false, error: null, blocks: 0, bpm: 0, bpmState: 'idle', sampleRate: 0, baseLatency: 0 }
 
   function setAudioSession(mode) {
@@ -85,7 +85,8 @@ export function createAudio() {
   // iOS-safe : contexte, unlock, bus audible -> master -> destination, créés de façon synchrone
   // dans le geste ; l'analyse (tap SPN + EnvelopeTempo) s'attache en arrière-plan.
   function initAudioCore() {
-    setAudioSession('playback')
+    // en mode micro la session doit être « play-and-record » : avec « playback », iOS refuse le micro
+    setAudioSession(audio.mic ? 'play-and-record' : 'playback')
     const Ctx = window.AudioContext || window.webkitAudioContext
     if (!Ctx) return Promise.reject(new Error('Web Audio indisponible'))
     // `playback` = gros buffer matériel (sur iPhone le défaut `interactive` sous-alimente dès que
@@ -163,6 +164,10 @@ export function createAudio() {
       audio.cleanup = null
     }
     audio.source = null
+    if (audio.mic) {
+      audio.mic = false
+      setAudioSession('playback')
+    }
     if (handle && dsp) dsp.ar_reset(handle)
     tracker.reset()
     if (tempoTap) tempoTap.reset()
@@ -436,23 +441,43 @@ export function createAudio() {
   // reste muet pour éviter tout larsen. Nécessite HTTPS + permission (geste utilisateur).
   async function startMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('micro indisponible')
-    // getUserMedia AVANT tout await : Safari iOS refuse (NotAllowedError) s'il n'est pas appelé
-    // directement dans le geste de l'utilisateur.
-    let stream
+    stopSource() // coupe un éventuel morceau (et remet la session en playback)
+    audio.mic = true
+    setAudioSession('play-and-record') // iOS : sans ça, le micro est refusé même site autorisé
+    const ensure = ensureAudio() // contexte créé synchrone dans le geste ; session « play-and-record »
+    // getUserMedia dans le même tick que le tap : Safari iOS exige le geste utilisateur
+    let gum
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      gum = navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
         video: false,
       })
     } catch (err) {
+      audio.mic = false
+      setAudioSession('playback')
+      throw new Error('micro indisponible')
+    }
+    await ensure.catch(() => {})
+    let stream
+    try {
+      stream = await gum
+    } catch (err) {
+      audio.mic = false
+      setAudioSession('playback')
       const name = (err && err.name) || ''
-      const e = new Error(name === 'NotFoundError' || name === 'DevicesNotFoundError' ? 'aucun micro détecté' : 'micro refusé')
+      const msg =
+        name === 'NotFoundError' || name === 'DevicesNotFoundError'
+          ? 'aucun micro détecté'
+          : name === 'NotReadableError' || name === 'TrackStartError'
+            ? 'micro occupé'
+            : name === 'SecurityError'
+              ? 'micro bloqué'
+              : 'micro refusé'
+      const e = new Error(msg)
       e.name = name
       throw e
     }
-    if (!audio.ctx) await ensureAudio()
     const ctx = audio.ctx
-    stopSource()
     const src = ctx.createMediaStreamSource(stream)
     src.connect(audio.bus)
     if (ctx.state !== 'running') ctx.resume().catch(() => {})

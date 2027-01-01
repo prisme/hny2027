@@ -446,8 +446,9 @@ async function startSound() {
   starting = true
   setBtnMode('loading')
   try {
-    // ensureAudio est synchrone dans sa partie contexte + unlock : appelé dans le geste (iOS)
-    const ensure = audio.ensureAudio()
+    // ensureAudio est synchrone dans sa partie contexte + unlock : appelé dans le geste (iOS).
+    // En mode micro, c'est startMic() qui crée le contexte (session audio « play-and-record »).
+    const ensure = song && song.mic ? Promise.resolve() : audio.ensureAudio()
     // le morceau de la carte d'abord ; la boucle de démo en secours (hors-ligne, 404…)
     let dur = 0
     if (song && song.mic) {
@@ -489,10 +490,11 @@ async function startSound() {
     setBtnMode('prompt')
     if (song && song.mic) {
       const n = (err && err.name) || ''
+      status.micError = n + ' · ' + String((err && err.message) || err)
       banner(
         n === 'NotAllowedError' || /refus/i.test(String(err && err.message))
-          ? 'Micro refusé : autorise le micro dans aA › Réglages du site (ou Réglages › Safari › Microphone), puis retape play'
-          : 'Micro indisponible : ' + ((err && err.message) || err)
+          ? 'Micro refusé (' + (n || 'erreur') + ') : autorise le micro dans aA › Réglages du site (ou Réglages › Safari › Microphone), puis retape play'
+          : 'Micro indisponible (' + (n || 'erreur') + ') : ' + ((err && err.message) || err)
       )
     } else banner('Son indisponible : ' + ((err && err.message) || err))
     return
